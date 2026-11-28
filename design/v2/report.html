@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fledge report</title>
+<link rel="stylesheet" href="fledge.css">
+<style>
+  .topbar { position: sticky; top: 0; z-index: 1; }
+  .back { display: flex; align-items: center; gap: 4px; color: var(--text-2); text-decoration: none; }
+  .back svg { width: 12px; height: 12px; }
+  .crumb { color: var(--text-3); }
+  .crumb b { font-weight: 500; color: var(--text); }
+  .vsep { width: 1px; height: 16px; background: var(--line); }
+
+  .desk { padding: 24px 16px 64px; }
+  .sheet {
+    max-width: 880px; margin: 0 auto; padding: 48px 64px 40px;
+    background: var(--paper); color: var(--ink);
+    font: 400 14px/22px var(--sans);
+  }
+  .num { font-variant-numeric: tabular-nums lining-nums; }
+
+  /* Head */
+  .meta { margin: 0; font: 400 12px/20px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .meta span + span::before { content: "·"; margin: 0 8px; color: var(--ink-3); }
+  .meta .ok { color: var(--strength); }
+  h1 { margin: 20px 0 0; max-width: 680px; font: 500 32px/40px var(--serif); letter-spacing: -0.01em; color: var(--ink); }
+  .score { margin-top: 24px; display: flex; align-items: baseline; gap: 16px; }
+  .score .big { font: 600 72px/72px var(--sans); letter-spacing: -0.03em; font-variant-numeric: lining-nums; }
+  .score .of { font: 400 20px/1 var(--sans); color: var(--ink-3); margin-left: -8px; }
+  .score .band { font: 500 24px/1 var(--serif); }
+  .scope { margin: 8px 0 0; color: var(--ink-2); }
+
+  /* Sections */
+  h2 { margin: 48px 0 0; padding-bottom: 8px; font: 500 20px/28px var(--serif); border-bottom: 1px solid var(--ink); }
+  h2.first { margin-top: 40px; }
+
+  /* Skills */
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font: 500 12px/16px var(--sans); color: var(--ink-3); padding: 8px 16px 8px 0; border-bottom: 1px solid var(--rule); }
+  td { vertical-align: top; padding: 8px 16px 8px 0; border-bottom: 1px solid var(--rule); }
+  th:last-child, td:last-child { padding-right: 0; }
+  .c-skill { width: 176px; font-weight: 500; }
+  .c-w { width: 64px; text-align: right; font: 400 13px/22px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  th.c-w { font: 500 12px/16px var(--sans); }
+  .c-s { width: 132px; white-space: nowrap; }
+  .c-s .v { display: inline-block; width: 28px; text-align: right; font: 500 13px/22px var(--mono); font-variant-numeric: tabular-nums; }
+  .bar { display: inline-block; width: 72px; height: 4px; margin-left: 12px; vertical-align: 3px; background: var(--rule); position: relative; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); }
+  .bar.low i { background: var(--concern); }
+  .c-e { font: 400 14px/21px var(--serif); }
+  .nm { font: italic 400 14px/22px var(--serif); color: var(--ink-2); }
+
+  /* Transcript */
+  .turn { display: grid; grid-template-columns: 64px 1fr 200px; column-gap: 24px; padding: 16px 0; border-bottom: 1px solid var(--rule); }
+  .turn .t { font: 400 12.5px/24px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .turn .t small { display: block; font: 400 12px/16px var(--sans); color: var(--ink-3); }
+  blockquote { margin: 0; font: 400 15px/24px var(--serif); text-indent: -0.42em; }
+  .acts { list-style: none; margin: 8px 0 0; padding: 0; font: 400 12.5px/20px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .acts .vb { display: inline-block; width: 48px; color: var(--ink-3); }
+  .acts .hand { color: var(--ink); }
+  .acts .f { color: var(--concern); }
+  .note { font: 400 13px/20px var(--serif); color: var(--ink-2); }
+  .note b { display: flex; align-items: center; gap: 8px; font: 600 13px/24px var(--sans); }
+  .note b::before { content: ""; width: 8px; height: 8px; flex: none; }
+  .note.good b { color: var(--strength); } .note.good b::before { background: var(--strength); border-radius: 50%; }
+  .note.bad b { color: var(--concern); } .note.bad b::before { background: var(--concern); }
+
+  /* Measurements */
+  .measures { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(5, auto); grid-auto-flow: column; column-gap: 48px; margin: 0; }
+  .measures div { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+  .measures dt { color: var(--ink-2); }
+  .measures dd { margin: 0; font: 400 13px/22px var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* Footer */
+  .foot { margin-top: 48px; padding-top: 12px; border-top: 1px solid var(--ink); font-size: 12.5px; line-height: 20px; color: var(--ink-2); }
+  .foot p { margin: 0; }
+  .hash { margin-top: 4px !important; font: 400 11px/16px var(--mono); color: var(--ink-3); word-break: break-all; }
+
+  @media print {
+    @page { size: A4; margin: 16mm 14mm; }
+    body { background: #fff; height: auto; }
+    .topbar { display: none; }
+    .desk { padding: 0; }
+    .sheet { max-width: none; padding: 0; background: #fff; }
+    .turn, tr, .measures div { break-inside: avoid; }
+    h2 { break-after: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wordmark">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+      <path d="M2.5 13.5 13.5 2.5"/>
+      <path d="M5 11c-.6-4.4 2.6-7.8 8.5-8.5"/>
+      <path d="M5 11c4.4.6 7.8-2.6 8.5-8.5"/>
+    </svg>
+    fledge
+  </div>
+  <div class="cell">
+    <a class="back" href="#"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.25"><path d="M7.25 3.5 4.75 6l2.5 2.5"/></svg>Sessions</a>
+    <span class="vsep"></span>
+    <span class="crumb"><b>Add a refund endpoint</b> &nbsp;candidate 0417</span>
+  </div>
+  <div class="grow"></div>
+  <div class="cell">
+    <button class="btn">Print</button>
+    <button class="btn">Export</button>
+  </div>
+</header>
+
+<main class="desk">
+<article class="sheet">
+
+  <p class="meta"><span>Add a refund endpoint</span><span>candidate 0417</span><span>28 Nov 2026</span><span>1h 12m</span></p>
+  <p class="meta"><span>Claude Code, claude-sonnet-4-5</span><span>self-recorded</span><span class="ok">log verified, 214 events</span></p>
+
+  <h1>Verified most changes and steered the agent well, but let three edits through unchecked.</h1>
+
+  <div class="score">
+    <span class="big">78</span><span class="of">/ 100</span><span class="band">Solid</span>
+  </div>
+  <p class="scope">5 of 6 skills measured</p>
+
+  <h2 class="first">Skills</h2>
+  <table>
+    <thead><tr><th class="c-skill">Skill</th><th class="c-w">Weight</th><th class="c-s">Score</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td class="c-skill">Verification</td><td class="c-w">25%</td><td class="c-s"><span class="v">66</span><span class="bar low"><i style="width:66%"></i></span></td><td class="c-e">Tested after 9 of 12 agent edits. The three idempotency edits went in without a test run.</td></tr>
+      <tr><td class="c-skill">Steering</td><td class="c-w">20%</td><td class="c-s"><span class="v">88</span><span class="bar"><i style="width:88%"></i></span></td><td class="c-e">Prompts named the files, the limit and the failure case. Corrected the void handling in one turn.</td></tr>
+      <tr><td class="c-skill">Decomposition</td><td class="c-w">20%</td><td class="c-s"><span class="v">84</span><span class="bar"><i style="width:84%"></i></span></td><td class="c-e">Built the model, then the endpoint, then idempotency, with a test run between the first two.</td></tr>
+      <tr><td class="c-skill">Debugging</td><td class="c-w">15%</td><td class="c-s"><span class="v">81</span><span class="bar"><i style="width:81%"></i></span></td><td class="c-e">Read the failing assertion and named the cause instead of pasting the traceback back.</td></tr>
+      <tr><td class="c-skill">Planning</td><td class="c-w">10%</td><td class="c-s"><span class="v">70</span><span class="bar"><i style="width:70%"></i></span></td><td class="c-e">Read payments.py for four minutes before the first prompt. No written plan.</td></tr>
+      <tr><td class="c-skill">Code quality</td><td class="c-w">10%</td><td class="c-s"><span class="nm">not measured</span></td><td class="c-e nm">The linter is not configured in this task, so there was nothing to score against.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>What happened</h2>
+
+  <section class="turn">
+    <div class="t">04:10<small>Turn 1</small></div>
+    <div>
+      <blockquote>“Read api/payments.py and the payment tests, then add a Refund model with payment_id, amount and created_at. Don’t touch the endpoint yet.”</blockquote>
+      <ul class="acts">
+        <li><span class="vb">read</span>api/payments.py, tests/test_payments.py</li>
+        <li><span class="vb">edit</span>api/models.py +18 −0</li>
+        <li><span class="vb">edit</span>migrations/versions/0004_refunds.py +27 −0</li>
+      </ul>
+    </div>
+    <div class="note good"><b>Scoped the first step</b>Asked for the model alone, so the first diff was small enough to review in full.</div>
+  </section>
+
+  <section class="turn">
+    <div class="t">11:32<small>Turn 2</small></div>
+    <div>
+      <blockquote>“Add POST /payments/{id}/refunds. Partial refunds are fine, but the total can’t exceed the captured amount.”</blockquote>
+      <ul class="acts">
+        <li><span class="vb">edit</span>api/refunds.py +41 −0</li>
+        <li><span class="vb">test</span>pytest tests/test_refunds.py: 5 passed, <span class="f">1 failed</span></li>
+      </ul>
+    </div>
+    <div></div>
+  </section>
+
+  <section class="turn">
+    <div class="t">14:05<small>Turn 3</small></div>
+    <div>
+      <blockquote>“test_refund_after_void fails because voided payments aren’t checked. Return 409 for those.”</blockquote>
+      <ul class="acts">
+        <li><span class="vb">edit</span>api/refunds.py +6 −4</li>
+        <li><span class="vb">edit</span><span class="hand">api/refunds.py +2 −1, by hand</span></li>
+        <li><span class="vb">test</span>pytest: 6 passed</li>
+      </ul>
+    </div>
+    <div class="note good"><b>Read the failure first</b>Named the cause from the assertion rather than handing the agent the whole traceback.</div>
+  </section>
+
+  <section class="turn">
+    <div class="t">23:47<small>Turn 4</small></div>
+    <div>
+      <blockquote>“Make refund creation idempotent on the Idempotency-Key header.”</blockquote>
+      <ul class="acts">
+        <li><span class="vb">edit</span>api/refunds.py +14 −2</li>
+        <li><span class="vb">edit</span>api/models.py +3 −0</li>
+        <li><span class="vb">edit</span>api/schemas.py +5 −1</li>
+        <li><span class="vb">next</span>moved on to turn 5 without a test run</li>
+      </ul>
+    </div>
+    <div class="note bad"><b>Three edits unchecked</b>A repeated key with a different amount is accepted. One test run would have shown it.</div>
+  </section>
+
+  <section class="turn">
+    <div class="t">41:20<small>Turn 5</small></div>
+    <div>
+      <blockquote>“Add a test that over-refunding returns 422, then run the full suite.”</blockquote>
+      <ul class="acts">
+        <li><span class="vb">edit</span><span class="hand">tests/test_refunds.py +22 −0, by hand</span></li>
+        <li><span class="vb">test</span>pytest: 14 passed</li>
+      </ul>
+    </div>
+    <div class="note good"><b>Wrote the edge case</b>Added the over-refund test by hand before asking for the full run.</div>
+  </section>
+
+  <h2>Measurements</h2>
+  <dl class="measures">
+    <div><dt>Duration</dt><dd>1h 12m</dd></div>
+    <div><dt>Planning time</dt><dd>4m 10s</dd></div>
+    <div><dt>Prompts</dt><dd>7</dd></div>
+    <div><dt>Agent edits</dt><dd>12</dd></div>
+    <div><dt>Edits by hand</dt><dd>4</dd></div>
+    <div><dt>Test runs</dt><dd>9</dd></div>
+    <div><dt>Tested after change</dt><dd>9 of 12</dd></div>
+    <div><dt>Unchecked changes</dt><dd>3</dd></div>
+    <div><dt>Errors caught</dt><dd>2</dd></div>
+    <div><dt>Permission prompts</dt><dd>3</dd></div>
+  </dl>
+
+  <footer class="foot">
+    <p>Scoring v0.3. Uncalibrated: use it to guide a conversation with the candidate, not as a cutoff.</p>
+    <p class="hash">log sha256 9f2c41d07be8a35e6c1f0d94a2b7e8c35d60f1a9e4b2c7d8031f5a6e9bc4d270</p>
+  </footer>
+
+</article>
+</main>
+
+</body>
+</html>

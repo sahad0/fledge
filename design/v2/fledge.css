@@ -1,0 +1,81 @@
+/* Fledge v2 shared tokens, fonts and the app top bar. */
+
+@font-face { font-family: "Plex Sans"; src: url(fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-style: normal; font-display: block; }
+@font-face { font-family: "Plex Sans"; src: url(fonts/ibm-plex-sans-latin-500-normal.woff2) format("woff2"); font-weight: 500; font-style: normal; font-display: block; }
+@font-face { font-family: "Plex Sans"; src: url(fonts/ibm-plex-sans-latin-600-normal.woff2) format("woff2"); font-weight: 600; font-style: normal; font-display: block; }
+@font-face { font-family: "Plex Mono"; src: url(fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-style: normal; font-display: block; }
+@font-face { font-family: "Plex Mono"; src: url(fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2"); font-weight: 500; font-style: normal; font-display: block; }
+@font-face { font-family: "Plex Serif"; src: url(fonts/ibm-plex-serif-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-style: normal; font-display: block; }
+@font-face { font-family: "Plex Serif"; src: url(fonts/ibm-plex-serif-latin-400-italic.woff2) format("woff2"); font-weight: 400; font-style: italic; font-display: block; }
+@font-face { font-family: "Plex Serif"; src: url(fonts/ibm-plex-serif-latin-500-normal.woff2) format("woff2"); font-weight: 500; font-style: normal; font-display: block; }
+
+:root {
+  /* Workbench (dark) */
+  --bg-0: #0e0e0e;      /* editor, terminal */
+  --bg-1: #151515;      /* sidebar, panes, bars */
+  --bg-2: #1d1d1d;      /* selected row, hover */
+  --bg-3: #262626;      /* pressed, current line */
+  --line: #2a2a2a;      /* hairlines */
+  --line-2: #3a3a3a;    /* splitter grips, input borders */
+  --text: #ecebe8;
+  --text-2: #a8a7a2;
+  --text-3: #85847f;
+
+  --rec: #e5484d;
+  --pass: #4fbf87;
+  --warn: #e0a43a;
+  --fail: #ec6a5e;
+
+  --agent: #a594e0;     /* changes made by an agent */
+  --human: #5fb0c8;     /* changes made by the candidate */
+
+  /* Dossier (light sheet) */
+  --paper: #f7f4ee;
+  --ink: #1b1a17;
+  --ink-2: #57534b;
+  --ink-3: #6c675d;
+  --rule: #d9d3c5;
+  --strength: #2d6a4a;
+  --concern: #a3401c;
+
+  --sans: "Plex Sans", system-ui, sans-serif;
+  --mono: "Plex Mono", ui-monospace, Consolas, monospace;
+  --serif: "Plex Serif", Georgia, serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg-0);
+  color: var(--text);
+  font: 400 13px/20px var(--sans);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "kern";
+}
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* Top bar: 40px, shared by both screens */
+.topbar {
+  height: 40px; flex: none;
+  display: flex; align-items: center;
+  background: var(--bg-1);
+  border-bottom: 1px solid var(--line);
+}
+.wordmark {
+  display: flex; align-items: center; gap: 8px;
+  height: 100%; padding: 0 16px;
+  font: 600 15px/1 var(--sans); letter-spacing: -0.01em; color: var(--text);
+}
+.wordmark svg { width: 16px; height: 16px; color: var(--text); }
+.topbar .cell { display: flex; align-items: center; gap: 12px; height: 100%; padding: 0 16px; }
+.topbar .grow { flex: 1; }
+
+.btn {
+  height: 28px; padding: 0 12px;
+  display: inline-flex; align-items: center; gap: 8px;
+  font: 500 13px/1 var(--sans); color: var(--text);
+  background: transparent; border: 1px solid var(--line-2); border-radius: 4px;
+}
+.btn .key { font: 400 11px/1 var(--mono); color: var(--text-3); }
+.btn.primary { background: var(--text); color: #121212; border-color: var(--text); font-weight: 600; }
+.btn.primary .key { color: #55544f; }
