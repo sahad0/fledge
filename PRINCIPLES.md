@@ -21,8 +21,8 @@ else does. They can add their own notes to it, and those notes travel with the e
 ## No surveillance
 
 No webcam, no microphone, no keystroke logging, no screen capture, no tracking of other windows
-or browsing. Fledge records the work inside the session: prompts, agent actions, edits, commands,
-tests and commits.
+or browsing. Fledge records the work inside the session: prompts, agent actions, edits, commands
+run in its own terminals, tests and commits.
 
 ## Open, explained scoring that never decides alone
 
@@ -32,13 +32,15 @@ guide a conversation between people; a person makes the decision.
 
 ## No score without enough evidence
 
-A session that is too short or too thin gets no overall score, and the report says why. A missing
-number is better than a misleading one.
+A session that is too short or too thin gets no overall score, and the report says why. Neither
+does a log that fails its tamper check. A missing number is better than a misleading one.
 
 ## Local by default
 
 The free version has no servers and no accounts. Your sessions stay on your machine until you
-choose to export one, and you decide who gets the file.
+choose to export one, and you decide who gets the file. Fledge keeps only what it needs: no
+contents of secret files, no copies of your files once a session ends, no real folder paths in
+the log, and you can delete a session or everything at any time.
 
 ## Honest labels
 

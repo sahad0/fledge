@@ -31,7 +31,8 @@ them, and keep tasks short enough that cost is not a barrier.
 
 The candidate starts the session in Fledge and shares the Fledge window (or the browser tab, if
 they run it in a browser) in the video call. You see what they see: the task, the file tree with
-agent and human changes marked, the editor, the agent terminal and the session feed.
+agent and human changes marked, the editor, the agent and shell terminals and the session feed.
+Tests and commits the candidate runs by hand in a Fledge shell tab are recorded like the agent's.
 
 You cannot type into their session, and nothing in Fledge tells them you are watching beyond the
 call itself. Ask them to talk through what they are doing, the way a colleague pairing would.
@@ -67,6 +68,15 @@ candidate's own machine, and someone who controls a machine can produce a convin
 they did not do. That is why the report says self-recorded. Watching the session live and talking
 through it afterwards is what gives you confidence.
 
+**When the check fails.** The report names the first event that does not match ("log broken at
+event N") and shows no score, band, finding or skills table. The timeline is still shown, with
+every turn from the altered event on marked unverified, and the measurements are labelled as
+counted from an altered log. A broken file can come from a damaged download as well as from
+editing, so ask the candidate to export and send it again before drawing conclusions.
+
+The candidate may also send a printed copy or PDF of the report (printing leaves out the app's
+top bar and editing controls). A printout cannot be re-checked; ask for the exported file.
+
 **Talk through the key moments together.** The report lists up to eight moments worth discussing,
 such as changes accepted without a test, an agent error caught, or a file reworked many times.
 Open each with the candidate and ask why. There is often a good reason the score cannot see: a
@@ -87,8 +97,10 @@ yet; judge it yourself from the diffs.
 - **Tell candidates what is recorded**, before they agree to the interview, and that they keep
   their own report.
 - **Do not penalise tool choice.** A candidate who uses Codex or Gemini will have a thinner log,
-  because Fledge only records Claude Code's actions today. Account for that, or ask everyone to
-  use the same agent.
+  because Fledge only records Claude Code's actions today. The same goes for a candidate whose
+  shell tab says its commands are not recorded (shell recording is tested only with Windows
+  PowerShell), or who runs tests in a terminal outside Fledge. Account for that, or agree the
+  setup with everyone in advance.
 - **Account for the environment.** Slow machines, unfamiliar keyboards, agent outages and nerves
   all show in a log. Read the timeline with that in mind.
 - **Give feedback.** The candidate already has the report; a few sentences from you about what

@@ -18,17 +18,18 @@ company.
 ## What a session looks like
 
 1. Pick a practice task, or open a folder that has a `fledge.task.json` in it (any git repository).
-2. Read the task and open an agent terminal (Claude Code) or a plain shell beside the editor.
+2. Read the task and open an agent terminal (Claude Code) or a shell beside the editor.
 3. Work as you normally would: prompt the agent, review its changes, edit by hand, run the tests.
 4. End the session. Fledge runs a last check of the files and closes the log.
 5. Read the report: skill scores with the evidence behind each one, key moments you can click
-   through, and the full timeline. Add your own notes, and export it if someone asked for it.
+   through, and the full timeline. Add your own notes, then print it or export it if someone
+   asked for it.
 
 ## Quick start
 
 Requirements:
 
-- Node.js 26 or later (the version `package.json` declares) and pnpm
+- Node.js 24.2 or later, and pnpm
 - Git
 - An agent CLI you install and sign in to yourself, such as Claude Code. Fledge never handles
   your agent account or keys.
@@ -45,9 +46,11 @@ skips opening it; `--port <n>` picks another first port. Press Ctrl+C to stop.
 ## What is recorded, and what is never collected
 
 Fledge records the session's prompts, the agent's tool calls and replies, file edits by the agent
-and by you, commands the agent ran, test runs and commits. Obvious secrets are stripped before
-anything is written. Everything stays in `~/.fledge` on your machine; Fledge itself sends nothing
-anywhere.
+and by you, commands run by the agent or typed in Fledge's shell tabs, test runs and commits.
+Obvious secrets are stripped, files with secret-looking names (such as `.env`) never have their
+content kept, and your folder paths are replaced with `<workspace>` and `~`. Everything stays in
+`~/.fledge` on your machine; Fledge itself sends nothing anywhere. You can delete one ended
+session or everything from the app.
 
 It never uses your webcam or microphone, never logs keystrokes and never captures your screen.
 Details, file locations and how to delete data: [docs/privacy.md](docs/privacy.md).
@@ -79,13 +82,17 @@ the app's practice list. To write your own, see [docs/tasks.md](docs/tasks.md).
 
 - **Claude Code is the only agent whose actions are recorded.** Codex CLI and Gemini CLI can run
   in a Fledge terminal, but only their effects (file changes and commits) are seen, not their
-  prompts or tool calls. Commands you type in a plain shell are not recorded either; only their
-  effects on files and commits are.
+  prompts or tool calls.
+- **Shell recording is tested only with Windows PowerShell.** Commands typed in Fledge's shell
+  tabs are recorded through a prompt hook. PowerShell 7, bash and zsh are supported in the code
+  but untested. A shell Fledge cannot hook says so in its tab, and then only file changes and
+  commits are seen there. Terminals outside Fledge are never recorded.
 - **Scoring is uncalibrated.** The weights and thresholds are starting guesses. Code quality is not
   scored at all yet.
 - **Self-recorded sessions can be faked.** The log is hash-chained, so editing it afterwards is
-  detectable, but someone who controls their own machine can produce a log of work they did not
-  do the way it looks. Reports say "self-recorded" for this reason. Treat a report as the start of
+  detectable (a report whose log fails the check shows no score), but someone who controls their
+  own machine can produce a log of work they did not do the way it looks. Reports say
+  "self-recorded" for this reason. Treat a report as the start of
   a conversation.
 - **Tested on Windows 11.** macOS and Linux are untested and may not work.
 - Early software: expect rough edges and changes to the report format.

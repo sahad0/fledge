@@ -25,9 +25,10 @@ disagree, the code is right and this page has a bug.
 - **Agent edit**: a file change made by an agent: Claude Code's Edit, MultiEdit, Write and
   NotebookEdit tools, plus files its shell commands changed. **Hand edit**: any other change to a
   workspace file, from the built-in editor or from outside Fledge.
-- **Test run**: a test command the agent ran (Fledge recognises node, vitest, jest, pytest, go,
-  cargo, dotnet, bun and npm, pnpm and yarn test scripts) or a press of the app's Run tests button.
-  Tests you type into a plain shell terminal are not recorded as test runs.
+- **Test run**: a test command the agent ran or you typed in a Fledge shell tab (Fledge
+  recognises node, vitest, jest, pytest, go, cargo, dotnet, bun and npm, pnpm and yarn test
+  scripts), or a press of the app's Run tests button. All of these count the same: a test you run
+  by hand after an agent change checks that change.
 - **Change set**: the agent edits made since the last change set closed. A change set closes in
   one of two ways:
   - **checked**: a test run happens (whether it passes or fails), or you take more than
@@ -35,7 +36,8 @@ disagree, the code is right and this page has a bug.
   - **blind accept**: the next prompt, a commit or the end of the session arrives first.
 - **Editing turn**: a turn with at least one agent edit. It is **tested** when a test run
   follows an agent edit in the same turn.
-- **Failure**: a failed command the agent ran (non-zero exit) or a failed test run, after the
+- **Failure**: a failed command (non-zero exit), whether the agent ran it or you typed it in a
+  shell tab, or a failed test run, after the
   first agent edit. It is **caught** when a later test run passes. Only one failure is tracked at
   a time.
 
@@ -145,7 +147,8 @@ Where did the work end up?
 | no test run | 35 |
 
 Plus **30** if anything was committed during the session (capped at 100). Commits are seen when
-the agent runs `git commit`, and when Fledge notices HEAD moved after an agent turn or at the end.
+the agent or you run `git commit` in a Fledge terminal, and when Fledge notices HEAD moved after
+an agent turn or at the end.
 Not measured when there was neither a test run nor a commit.
 
 ## The overall score and band
@@ -193,7 +196,9 @@ overall score 83 (6240 / 75), good.
   the first agent edit and the end.
 - **Tool use**: the share of agent edits, hand edits, commands, tests, searches and prompts among
   all of them. Searches are counted here but not scored.
-- **Log check**: whether every event's hash still matches. See
+- **Log check**: whether every event's hash still matches. When it fails, the report page shows
+  no score, band, finding or skills table, and marks the timeline as unverified from the turn
+  that holds the altered event; the scores are still computed but not shown. See
   [privacy](privacy.md#how-the-log-is-protected) for what that does and does not prove.
 
 ## What is not measured
@@ -201,8 +206,10 @@ overall score 83 (6240 / 75), good.
 - The quality, readability or design of the code (code quality is empty).
 - Whether your hand edits were good. They count toward evidence and tool use only.
 - Your reasoning, unless you wrote it in a prompt or a note.
-- What Codex CLI, Gemini CLI or a plain shell did, beyond file changes and commits.
-- Tests you ran yourself in a plain shell terminal (use the Run tests button or ask the agent).
+- What Codex CLI or Gemini CLI did, beyond file changes and commits.
+- Commands and tests in a shell tab Fledge could not hook (the tab says so), or in any terminal
+  outside Fledge. Shell recording is tested with Windows PowerShell only; PowerShell 7, bash and
+  zsh are untested.
 - Whether the task's checklist was met, except through the tests.
 - Anything outside Fledge: documentation you read, other tools, conversation with an
   interviewer.

@@ -6,8 +6,10 @@ good the code is.
 
 ## Set up
 
-You need Node.js 26 or later, pnpm and Git. Development has been on Windows 11; macOS and Linux
-are untested, and fixes for them are welcome.
+You need Node.js 24.2 or later, pnpm and Git. The full test suite runs on Node 24. Development
+has been on Windows 11; macOS and Linux are untested, and fixes for them are welcome. Shell-tab
+recording is tested live only with Windows PowerShell; for PowerShell 7, bash and zsh only the
+generated setup text is unit-tested, and none has been tried in a real session.
 
 ```sh
 pnpm install
@@ -40,8 +42,8 @@ task with `npm test` inside its folder; see [docs/tasks.md](docs/tasks.md).
 
 | Path | What |
 | --- | --- |
-| `packages/core` | Event schema (`events.ts`), task file (`task.ts`), secret stripping (`hygiene.ts`), test and commit detection (`detectors.ts`), scoring (`analysis/`), report and API types. No Node-only code except `node.ts`. |
-| `apps/server` | The local server: HTTP and WebSocket API, recording (`recorder.ts`, `claude.ts`), terminals, the event store, MCP, practice tasks and report files. |
+| `packages/core` | Event schema (`events.ts`), task file (`task.ts`), secret stripping (`hygiene.ts`), path replacement and secret file names (`paths.ts`), test and commit detection (`detectors.ts`), scoring (`analysis/`), report and API types. No Node-only code except `node.ts`. |
+| `apps/server` | The local server: HTTP and WebSocket API, recording (`recorder.ts`, `claude.ts`, and `shellIntegration.ts` for shell tabs), terminals, the event store, MCP, practice tasks and report files. |
 | `apps/web` | The interface (React and Vite). `src/mock` runs it without a server. |
 | `scripts` | `start.ts` (`pnpm start`) and the demo workspace script. |
 | `examples/tasks` | Practice tasks. |
