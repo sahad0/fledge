@@ -18,6 +18,9 @@ type Listener = (event: FledgeEvent) => void;
 
 const MINUTE = 60_000;
 
+/** The recording sample session, which mock mode opens with a Claude and a Codex terminal. */
+export const REFUND_SESSION_ID = "7d3c9a10-5e2b-4f61-9b8e-2a6f0c1d4e57";
+
 export const REFUND_TASK: Task = {
   id: "refund-endpoint",
   title: "Add a refund endpoint",
@@ -46,7 +49,7 @@ export class MockStore {
   constructor() {
     const now = Date.now();
 
-    const refundId = "7d3c9a10-5e2b-4f61-9b8e-2a6f0c1d4e57";
+    const refundId = REFUND_SESSION_ID;
     const refundStart = now - 22 * MINUTE;
     const refundLog = refundScenario(refundId, refundStart);
     const changedBy = new Map(Object.entries(REFUND_WORKSPACE.changedBy).map(([path, who]) => [path, [...who]]));

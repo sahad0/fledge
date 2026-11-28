@@ -1,19 +1,24 @@
-import type { FileChange, FileTreeNode } from "@fledge/core";
+import type { ChangeActor, ChangeStatus, FileChange, FileTreeNode } from "@fledge/core";
 
-export type FileTag = "changed" | "new" | "deleted";
-
-export function changeTags(files: ReadonlyArray<FileChange>): Map<string, FileTag> {
-  const tags = new Map<string, FileTag>();
-  for (const file of files) {
-    tags.set(file.path, file.status === "added" ? "new" : file.status === "deleted" ? "deleted" : "changed");
-  }
-  return tags;
+export interface FileMark {
+  readonly status: ChangeStatus;
+  /** Who the log says changed the file, agent first; empty when nobody is on record yet. */
+  readonly actors: ReadonlyArray<ChangeActor>;
 }
 
-/** Every directory that holds a tagged file somewhere below it. */
-export function dirsWithChanges(tags: ReadonlyMap<string, FileTag>): Set<string> {
+export function changeMarks(files: ReadonlyArray<FileChange>): Map<string, FileMark> {
+  const marks = new Map<string, FileMark>();
+  for (const file of files) {
+    const actors = (["agent", "human"] as const).filter((actor) => file.changedBy.includes(actor));
+    marks.set(file.path, { status: file.status, actors });
+  }
+  return marks;
+}
+
+/** Every directory that holds a changed file somewhere below it. */
+export function dirsWithChanges(paths: Iterable<string>): Set<string> {
   const dirs = new Set<string>();
-  for (const path of tags.keys()) {
+  for (const path of paths) {
     const parts = path.split("/");
     for (let index = 1; index < parts.length; index += 1) dirs.add(parts.slice(0, index).join("/"));
   }
@@ -39,8 +44,8 @@ export function visibleRows(root: FileTreeNode, isOpen: (path: string) => boolea
 }
 
 /** Deleted files are gone from the tree; list them so the candidate still sees them. */
-export function deletedPaths(tags: ReadonlyMap<string, FileTag>): string[] {
-  return [...tags].filter(([, tag]) => tag === "deleted").map(([path]) => path).sort();
+export function deletedPaths(marks: ReadonlyMap<string, FileMark>): string[] {
+  return [...marks].filter(([, mark]) => mark.status === "deleted").map(([path]) => path).sort();
 }
 
 export function languageOf(path: string): "javascript" | "typescript" | "jsx" | "tsx" | "python" | null {

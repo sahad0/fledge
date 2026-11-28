@@ -1,12 +1,16 @@
-import type { EventData, EventType, FledgeEvent } from "@fledge/core";
+import type { EventData, EventType, FledgeEvent, KeyMoment } from "@fledge/core";
 import { describe, expect, it } from "vitest";
 
-import { actorLabel, categoryOf, summarizeEvent, toolInputHint } from "./events.ts";
+import { agentState } from "./agentState.ts";
+import { testCounts, toolInputHint } from "./events.ts";
+import { feedRow, latestFeedRows } from "./feed.ts";
+import { groupTurns } from "./turns.ts";
 
+let nextSeq = 0;
 const event = (type: EventType, data: EventData, extra: Partial<FledgeEvent> = {}): FledgeEvent => ({
   v: 1,
   session: "s",
-  seq: 1,
+  seq: nextSeq++,
   ts: "2026-11-28T12:00:00Z",
   source: "agent",
   type,
@@ -17,57 +21,107 @@ const event = (type: EventType, data: EventData, extra: Partial<FledgeEvent> = {
   ...extra,
 });
 
-describe("summarizeEvent", () => {
-  it("summarizes agent and human edits with stats", () => {
-    const agentEdit = summarizeEvent(event("file.edit", { path: "api/refunds.py", additions: 41, deletions: 0, actor: "agent" }));
-    expect(agentEdit).toEqual({ category: "edit", label: "Agent edit", text: "api/refunds.py  +41 −0", tone: "default" });
-    expect(summarizeEvent(event("file.edit", { path: "a.py", actor: "human" })).label).toBe("Your edit");
-  });
-
-  it("marks test runs good or bad with counts", () => {
-    const failed = summarizeEvent(event("test.run", { runner: "pytest", passed: 3, failed: 2, ok: false }));
-    expect(failed).toMatchObject({ category: "test", text: "pytest · 3 passed, 2 failed", tone: "bad" });
-    expect(summarizeEvent(event("test.run", { runner: "pytest", ok: true })).text).toBe("pytest passed");
-  });
-
-  it("flags failed commands with their exit code", () => {
-    expect(summarizeEvent(event("command.run", { command: "npm test", exitCode: 1 }))).toMatchObject({ text: "npm test · exit 1", tone: "bad" });
-    expect(summarizeEvent(event("command.run", { command: "ls", exitCode: 0, failed: false })).tone).toBe("default");
-  });
-
-  it("puts prompts on one line and tolerates missing fields", () => {
-    expect(summarizeEvent(event("prompt.submitted", { text: "Add POST /refunds\nreuse capture_id" })).text).toBe("Add POST /refunds reuse capture_id");
-    expect(summarizeEvent(event("prompt.submitted", {})).text).toBe("(empty prompt)");
-    expect(summarizeEvent(event("git.commit", { sha: "9c4e1a7f3b2d", message: "Fix totals" })).text).toBe("9c4e1a7 Fix totals");
-  });
-
-  it("describes approvals and the session start", () => {
-    const approval = summarizeEvent(event("tool.result", { tool: "Edit", approval: { decision: "approved", latencyMs: 4200 } }));
-    expect(approval).toMatchObject({ label: "Approval", text: "Edit: approved after 4 s" });
-    expect(summarizeEvent(event("session.start", { task: { title: "Add a refund endpoint" } })).text).toBe('Started on task "Add a refund endpoint"');
-  });
-});
-
-describe("helpers", () => {
-  it("groups tool calls with agent activity, but terminal launches with the session", () => {
-    expect(categoryOf(event("tool.call", { tool: "Read" }))).toBe("agent");
-    expect(categoryOf(event("tool.call", { tool: "launch:claude" }))).toBe("session");
-    expect(categoryOf(event("session.end", {}))).toBe("session");
-  });
-  it("describes terminal launches and permission prompts", () => {
-    expect(summarizeEvent(event("tool.call", { tool: "launch:claude" }, { source: "user" })).text).toBe("Opened Claude Code");
-    expect(summarizeEvent(event("tool.call", { tool: "Bash", kind: "approval", input: { command: "rm -rf build" } })).text).toBe(
-      "Asked to run Bash: rm -rf build",
-    );
-  });
+describe("event helpers", () => {
   it("picks the most telling tool input", () => {
     expect(toolInputHint({ file_path: "src/cart.js", limit: 10 })).toBe("src/cart.js");
     expect(toolInputHint({ command: "pytest -q" })).toBe("pytest -q");
     expect(toolInputHint(null)).toBeNull();
   });
-  it("names who acted", () => {
-    expect(actorLabel(event("file.edit", { actor: "human" }))).toBe("You");
-    expect(actorLabel(event("agent.response", {}))).toBe("Claude Code");
-    expect(actorLabel(event("test.run", {}, { source: "system", provider: null }))).toBe("Fledge");
+  it("formats test counts", () => {
+    expect(testCounts(5, 1)).toBe("5 passed, 1 failed");
+    expect(testCounts(null, null)).toBe("");
+  });
+});
+
+describe("agentState", () => {
+  const prompt = event("prompt.submitted", { text: "Add a refund", intent: "prompt" }, { source: "user" });
+  const ask = event("tool.call", { itemId: null, tool: "Bash", kind: "approval", input: { command: "alembic upgrade head" } });
+  const result = event("tool.result", { itemId: "t1", tool: "Bash", status: "completed", approval: { decision: "approved", latencyMs: 900 } });
+  const reply = event("agent.response", { text: "Done." });
+
+  it("is idle with nothing going on", () => {
+    expect(agentState([], "claude")).toBe("idle");
+  });
+  it("is working between a prompt and the reply", () => {
+    expect(agentState([prompt], "claude")).toBe("working");
+    expect(agentState([prompt, reply], "claude")).toBe("idle");
+  });
+  it("needs an answer while an approval has no result, matched by tool name", () => {
+    expect(agentState([prompt, ask], "claude")).toBe("needs_answer");
+    expect(agentState([prompt, ask, result], "claude")).toBe("working");
+    const other = event("tool.result", { tool: "Edit", status: "completed" });
+    expect(agentState([prompt, ask, other], "claude")).toBe("needs_answer");
+  });
+  it("settles a denied prompt when the turn ends, and ignores other providers", () => {
+    expect(agentState([prompt, ask, reply], "claude")).toBe("idle");
+    expect(agentState([prompt, ask], "codex")).toBe("idle");
+    expect(agentState([prompt, ask, event("session.end", { reason: "user" }, { provider: null })], "claude")).toBe("idle");
+  });
+});
+
+describe("feed rows", () => {
+  it("formats edits, tests and commands like the mockup", () => {
+    expect(feedRow(event("file.edit", { path: "api/refunds.py", additions: 6, deletions: 4, actor: "agent" }))).toMatchObject({
+      kind: "edit",
+      detail: "api/refunds.py +6 −4",
+      actor: "agent",
+      actorLabel: "Claude Code",
+    });
+    expect(feedRow(event("file.edit", { path: "a.py", additions: 2, deletions: 1, actor: "human" }, { source: "user", provider: null }))).toMatchObject({
+      actor: "human",
+      actorLabel: "You",
+    });
+    expect(feedRow(event("test.run", { command: "pytest -q", passed: 5, failed: 1, ok: false }))?.result).toEqual({ text: "5 passed, 1 failed", tone: "fail" });
+    expect(feedRow(event("command.run", { command: "npm test", exitCode: 1 }))?.result).toEqual({ text: "exit 1", tone: "fail" });
+    expect(feedRow(event("tool.result", { tool: "Read", status: "completed" }))).toBeNull();
+  });
+  it("lists newest first and marks unanswered permission prompts as waiting", () => {
+    const prompt = event("prompt.submitted", { text: "Go", intent: "prompt" }, { source: "user" });
+    const ask = event("tool.call", { tool: "Bash", kind: "approval", input: { command: "alembic upgrade head" } });
+    const rows = latestFeedRows([prompt, ask], 5);
+    expect(rows.map((row) => row.kind)).toEqual(["ask", "prompt"]);
+    expect(rows[0]?.result).toEqual({ text: "waiting", tone: "wait" });
+    const answered = latestFeedRows([prompt, ask, event("tool.result", { tool: "Bash", approval: { decision: "approved" } })], 5);
+    expect(answered.map((row) => [row.kind, row.result])).toEqual([
+      ["answer", null],
+      ["ask", null],
+      ["prompt", null],
+    ]);
+  });
+});
+
+describe("groupTurns", () => {
+  it("cuts the log into prompt turns with compact lines and attached moments", () => {
+    const events = [
+      event("session.start", {}, { source: "system", provider: null }),
+      event("tool.call", { tool: "Read", kind: "other", input: { file_path: "api/payments.py" } }),
+      event("prompt.submitted", { text: "Add POST /refunds", intent: "prompt" }, { source: "user" }),
+      event("tool.call", { tool: "Read", kind: "other", input: { file_path: "api/payments.py" } }),
+      event("tool.call", { tool: "Read", kind: "other", input: { file_path: "api/payments.py" } }),
+      event("file.edit", { path: "api/refunds.py", additions: 41, deletions: 0, actor: "agent" }),
+      event("test.run", { runner: "pytest", passed: 5, failed: 1, ok: false, origin: "agent" }),
+      event("prompt.submitted", { text: "Return 409 for voided payments", intent: "prompt" }, { source: "user" }),
+      event("file.edit", { path: "api/refunds.py", additions: 2, deletions: 1, actor: "human" }, { source: "user", provider: null }),
+      event("test.run", { runner: "pytest", passed: 6, failed: 0, ok: true, origin: "app" }, { source: "system", provider: null }),
+    ];
+    const first = events[0]!.seq;
+    const moment: KeyMoment = { seq: first + 8, ts: "2026-11-28T12:00:00Z", kind: "strength", title: "Fixed it by hand", detail: "" };
+    const turns = groupTurns(events, [moment]);
+
+    expect(turns.map((turn) => [turn.number, turn.prompt])).toEqual([
+      [0, null],
+      [1, "Add POST /refunds"],
+      [2, "Return 409 for voided payments"],
+    ]);
+    expect(turns[1]?.lines).toEqual([
+      { kind: "read", text: "api/payments.py", byHand: false, failed: false },
+      { kind: "edit", text: "api/refunds.py +41 −0", byHand: false, failed: false },
+      { kind: "test", text: "pytest: 5 passed, 1 failed", byHand: false, failed: true },
+    ]);
+    expect(turns[2]?.lines[0]).toMatchObject({ kind: "edit", byHand: true });
+    expect(turns[2]?.moments).toEqual([moment]);
+  });
+  it("returns nothing for an empty log", () => {
+    expect(groupTurns([], [])).toEqual([]);
   });
 });

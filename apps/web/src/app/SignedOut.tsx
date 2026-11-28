@@ -1,20 +1,17 @@
 import { Logo } from "../components/ui/Logo.tsx";
 
-/** Shown when the page has no UI token: Fledge must be opened from the desktop app or the CLI. */
+/** Shown when the page has no UI token: Fledge must be opened from the link the server prints. */
 export function SignedOut({ reason }: { reason: "missing" | "expired" }) {
   return (
-    <main className="grid h-full place-items-center p-6">
-      <div className="w-full max-w-[420px] rounded-card border border-line bg-surface p-7">
-        <Logo asLink={false} />
-        <h1 className="mt-5 mb-2 text-[18px] font-semibold">Open Fledge from the app</h1>
-        <p className="m-0 text-[13.5px] text-muted">
-          {reason === "expired"
-            ? "This window is no longer signed in to the Fledge server, which happens when the server restarts."
-            : "This page needs a private link that only the Fledge app can give it."}{" "}
-          Start Fledge on this computer and use the window or link it opens.
-        </p>
-        <p className="mt-4 mb-0 text-[12.5px] text-muted">Everything stays on this computer. Nothing is sent anywhere else.</p>
-      </div>
+    <main className="mx-auto w-full max-w-[760px] px-4 pt-16">
+      <Logo asLink={false} />
+      <h1 className="mt-8 mb-0 text-[20px] leading-7 font-semibold">Open Fledge from its link</h1>
+      <p className="mt-2 mb-0 max-w-[560px] text-[14px] leading-[22px] text-fg-2">
+        {reason === "expired"
+          ? "The Fledge server restarted, so this window is no longer signed in."
+          : "This page needs the private link the Fledge server prints when it starts."}{" "}
+        Start Fledge on this computer and open the link it shows.
+      </p>
     </main>
   );
 }

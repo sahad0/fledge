@@ -39,5 +39,3 @@ export function errorMessage(error: unknown): string {
   return "Something went wrong.";
 }
 
-export const isApiError = (error: unknown, code: ApiErrorCode): boolean =>
-  error instanceof ApiError && error.code === code;

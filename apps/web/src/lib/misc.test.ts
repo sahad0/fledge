@@ -1,11 +1,11 @@
-import type { FileChange, FileTreeNode, Metric } from "@fledge/core";
+import type { FileChange, FileTreeNode, Metric, SkillScore } from "@fledge/core";
 import { describe, expect, it } from "vitest";
 
 import { stripAnsi } from "../api/contract.ts";
 import { tokenFromHash } from "./auth.ts";
 import { backoffDelay } from "./backoff.ts";
-import { formatMetricValue, reportFileName, scoreTone } from "./report.ts";
-import { changeTags, dirsWithChanges, languageOf, visibleRows } from "./tree.ts";
+import { formatMetricValue, headline, reportFileName } from "./report.ts";
+import { changeMarks, dirsWithChanges, languageOf, visibleRows } from "./tree.ts";
 
 describe("tokenFromHash", () => {
   it("reads token= from the fragment", () => {
@@ -43,8 +43,31 @@ describe("report helpers", () => {
     expect(formatMetricValue(metric("boolean", 1))).toBe("Yes");
     expect(formatMetricValue(metric("count", null))).toBe("n/a");
   });
-  it("colours scores by band cut-offs", () => {
-    expect([85, 70, 58, 40].map(scoreTone)).toEqual(["accent", "accent", "warn", "fail"]);
+  const skill = (key: SkillScore["key"], label: string, score: number | null): SkillScore => ({ key, label, score, weight: 20, evidence: [] });
+  it("writes a one-sentence headline from the strongest and weakest skills", () => {
+    const skills = [
+      skill("verification", "Verification", 88),
+      skill("problem_solving", "Problem solving", 61),
+      skill("ai_steering", "AI steering", 84),
+      skill("code_quality", "Code quality", null),
+      skill("debugging_recovery", "Debugging and recovery", 70),
+    ];
+    expect(headline({ overallScore: 77, skills })).toBe("Strong on verification and AI steering; weakest on problem solving.");
+    expect(headline({ overallScore: 72, skills: [skill("outcome", "Outcome", 74), skill("verification", "Verification", 50)] })).toBe(
+      "Solid on outcome; weakest on verification.",
+    );
+    expect(
+      headline({ overallScore: 66, skills: [skill("debugging_recovery", "Debugging and recovery", 100), skill("outcome", "Outcome", 100), skill("ai_steering", "AI steering", 37)] }),
+    ).toBe("Strong on outcome and on debugging and recovery; weakest on AI steering.");
+    expect(headline({ overallScore: 40, skills: [skill("outcome", "Outcome", 52), skill("verification", "Verification", 30)] })).toBe(
+      "No clear strength; best on outcome, weakest on verification.",
+    );
+  });
+  it("says when there is too little to assess", () => {
+    expect(headline({ overallScore: null, skills: [skill("outcome", "Outcome", 80)] })).toBe("Too little activity to assess.");
+    expect(headline({ overallScore: 60, skills: [skill("outcome", "Outcome", 80), skill("verification", "Verification", null)] })).toBe(
+      "Too little activity to assess.",
+    );
   });
   it("builds a tidy file name", () => {
     const session = { title: "Add a refund endpoint!" } as Parameters<typeof reportFileName>[0]["session"];
@@ -74,10 +97,12 @@ describe("tree helpers", () => {
     ],
   };
 
-  it("tags changes and their folders", () => {
-    const tags = changeTags([change("api/refunds.py", "added"), change("README.md", "modified"), change("old.py", "deleted")]);
-    expect(Object.fromEntries(tags)).toEqual({ "api/refunds.py": "new", "README.md": "changed", "old.py": "deleted" });
-    expect([...dirsWithChanges(tags)]).toEqual(["api"]);
+  it("marks changes with who made them, and their folders", () => {
+    const both = { ...change("api/refunds.py", "added"), changedBy: ["human", "agent"] as const };
+    const marks = changeMarks([both, change("README.md", "modified")]);
+    expect(marks.get("api/refunds.py")).toEqual({ status: "added", actors: ["agent", "human"] });
+    expect(marks.get("README.md")?.actors).toEqual(["agent"]);
+    expect([...dirsWithChanges(marks.keys())]).toEqual(["api"]);
   });
   it("hides children of closed folders", () => {
     expect(visibleRows(tree, () => true).map((row) => row.node.path)).toEqual(["api", "api/refunds.py", "README.md"]);

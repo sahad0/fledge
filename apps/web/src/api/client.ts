@@ -10,7 +10,6 @@ import type {
   ListTerminalsResponse,
   Report,
   SessionDetail,
-  Task,
   TerminalInfo,
   TestRunResponse,
   ToolsResponse,
@@ -26,12 +25,8 @@ import type { SocketOpener } from "./socket.ts";
  */
 export interface FledgeClient {
   readonly mode: "server" | "mock";
-  /** Whether `inspectWorkspace` can read a folder's task before a session starts. */
-  readonly canInspectWorkspace: boolean;
 
   listSessions(limit?: number): Promise<ListSessionsResponse>;
-  /** Looks at a folder before a session starts. */
-  inspectWorkspace(workspaceRoot: string): Promise<WorkspacePreview>;
   createSession(request: CreateSessionRequest): Promise<SessionDetail>;
   getSession(id: string): Promise<SessionDetail>;
   endSession(id: string): Promise<SessionDetail>;
@@ -54,10 +49,4 @@ export interface FledgeClient {
   eventSocket(id: string, afterSeq: number): SocketOpener;
   /** /ws/terminals/:terminalId; messages are TerminalServerMessage JSON. */
   terminalSocket(terminalId: string): SocketOpener;
-}
-
-export interface WorkspacePreview {
-  readonly workspaceRoot: string;
-  /** Null when the folder has no fledge.task.json. */
-  readonly task: Task | null;
 }

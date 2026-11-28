@@ -5,20 +5,26 @@ import { useNavigate } from "react-router";
 import { useClient } from "../../api/context.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { Dialog } from "../../components/ui/Dialog.tsx";
+import { Splitter } from "../../components/ui/Splitter.tsx";
 import { useAsync } from "../../hooks/useAsync.ts";
-import { changeTags } from "../../lib/tree.ts";
-import { CHANGES_TAB, EditorCard } from "./EditorCard.tsx";
-import { FilesCard } from "./FilesCard.tsx";
+import { isNumber, usePersistentState } from "../../hooks/usePersistentState.ts";
+import { changeMarks } from "../../lib/tree.ts";
+import { AgentArea } from "./AgentArea.tsx";
+import { EditorArea, TASK_TAB } from "./EditorArea.tsx";
 import { FinishDialog } from "./FinishDialog.tsx";
-import { TaskCard } from "./TaskCard.tsx";
-import { TerminalPanel } from "./TerminalPanel.tsx";
-import type { TestState } from "./TestResultPanel.tsx";
+import { Sidebar } from "./Sidebar.tsx";
+import { StatusBar } from "./StatusBar.tsx";
+import { TestResultPanel, type TestState } from "./TestResultPanel.tsx";
 import { isDirty, useOpenFiles } from "./useOpenFiles.ts";
 import { useSessionEvents } from "./useSessionEvents.ts";
 import { WorkspaceBar } from "./WorkspaceBar.tsx";
 
-/** Events that can change files on disk, so the tree and the Changes tab refresh after them. */
+/** Events that can change files on disk, so the tree and the change marks refresh after them. */
 const CHANGING: ReadonlySet<FledgeEvent["type"]> = new Set(["file.edit", "command.run", "tool.result", "git.commit"]);
+
+const SIDEBAR = { initial: 240, min: 180, max: 420 };
+const EDITOR_MIN = 320;
+const agentDefault = () => Math.min(720, Math.max(360, Math.round(window.innerWidth * 0.4)));
 
 export function Workspace({ session }: { session: SessionDetail }) {
   const client = useClient();
@@ -28,10 +34,13 @@ export function Workspace({ session }: { session: SessionDetail }) {
   const tree = useAsync(() => client.getFileTree(session.id), [client, session.id]);
   const changes = useAsync(() => client.getChanges(session.id), [client, session.id]);
   const openFiles = useOpenFiles(session.id);
-  const [active, setActive] = useState<string>(CHANGES_TAB);
+  const [active, setActive] = useState<string>(TASK_TAB);
   const [tests, setTests] = useState<TestState>({ kind: "idle" });
   const [finishing, setFinishing] = useState(false);
   const [confirmClose, setConfirmClose] = useState<string | null>(null);
+  const [sidebarWidth, setSidebarWidth] = usePersistentState("fledge.pane.sidebar", SIDEBAR.initial, isNumber);
+  const [agentWidth, setAgentWidth] = usePersistentState("fledge.pane.agent", agentDefault(), isNumber);
+  const agentMax = Math.max(360, window.innerWidth - sidebarWidth - EDITOR_MIN);
 
   // Bursts of agent edits arrive close together; refresh once they settle.
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -56,7 +65,8 @@ export function Workspace({ session }: { session: SessionDetail }) {
     }
   });
 
-  const tags = useMemo(() => changeTags(changes.state.data?.files ?? []), [changes.state.data]);
+  const changedFiles = useMemo(() => changes.state.data?.files ?? [], [changes.state.data]);
+  const marks = useMemo(() => changeMarks(changedFiles), [changedFiles]);
 
   const openFile = (path: string) => {
     openFiles.open(path);
@@ -75,7 +85,7 @@ export function Workspace({ session }: { session: SessionDetail }) {
     openFiles.close(path);
     if (active === path) {
       const remaining = openFiles.files.filter((candidate) => candidate.path !== path);
-      setActive(remaining[Math.min(index, remaining.length - 1)]?.path ?? CHANGES_TAB);
+      setActive(remaining[Math.min(index, remaining.length - 1)]?.path ?? TASK_TAB);
     }
   };
 
@@ -118,41 +128,56 @@ export function Workspace({ session }: { session: SessionDetail }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <WorkspaceBar
         session={session}
-        eventCount={stream.count}
+        brandWidth={sidebarWidth + 1}
         streamStatus={stream.status}
-        tests={tests}
+        testsRunning={tests.kind === "running"}
         onRunTests={() => void runTests()}
-        onCloseTests={() => setTests({ kind: "idle" })}
         onFinish={() => setFinishing(true)}
       />
-      <main className="grid min-h-0 flex-1 grid-cols-[clamp(240px,20vw,300px)_minmax(0,1fr)_clamp(340px,30vw,460px)] grid-rows-[minmax(0,1fr)] gap-3 p-3">
-        <div className="flex min-h-0 flex-col gap-3">
-          <TaskCard sessionId={session.id} task={session.task} />
-          <FilesCard
-            tree={tree.state}
-            onReload={() => tree.reload({ quiet: true })}
-            tags={tags}
-            activePath={active === CHANGES_TAB ? null : active}
-            onOpen={openFile}
-          />
-        </div>
-        <EditorCard
+      <main className="flex min-h-0 flex-1">
+        <Sidebar
+          width={sidebarWidth}
+          sessionId={session.id}
+          task={session.task}
+          tree={tree.state}
+          marks={marks}
+          changedCount={changes.state.data ? changedFiles.length : null}
+          activePath={active === TASK_TAB ? null : active}
+          onOpen={openFile}
+          onReloadTree={() => tree.reload()}
+        />
+        <Splitter
+          direction="x"
+          label="Resize the sidebar"
+          value={sidebarWidth}
+          min={SIDEBAR.min}
+          max={SIDEBAR.max}
+          onChange={setSidebarWidth}
+          onReset={() => setSidebarWidth(SIDEBAR.initial)}
+        />
+        <EditorArea
           openFiles={openFiles}
           active={active}
           onActivate={setActive}
           onCloseFile={requestCloseFile}
-          changes={changes.state}
-          onReloadChanges={() => changes.reload()}
-          onOpenFile={openFile}
-          edits={stream.edits}
-          provider={session.provider}
+          changes={changedFiles}
+          task={session.task}
+          title={session.title}
         />
-        <TerminalPanel sessionId={session.id} />
+        <Splitter
+          direction="x"
+          label="Resize the agent area"
+          value={Math.min(agentWidth, agentMax)}
+          min={320}
+          max={agentMax}
+          invert
+          onChange={setAgentWidth}
+          onReset={() => setAgentWidth(agentDefault())}
+        />
+        <AgentArea sessionId={session.id} width={Math.min(agentWidth, agentMax)} events={stream.recent} eventCount={stream.count} />
       </main>
-      <footer className="flex h-[34px] shrink-0 items-center gap-2 border-t border-line bg-surface px-[18px] text-[12.5px] text-muted">
-        <span className="size-2 rounded-full bg-accent" aria-hidden="true" />
-        Prompts, agent actions, edits, commands and tests in this workspace are recorded. Nothing leaves this computer.
-      </footer>
+      <TestResultPanel state={tests} command={session.task?.testCommand ?? null} onClose={() => setTests({ kind: "idle" })} />
+      <StatusBar count={stream.count} lastTest={stream.lastTest} unsaved={unsaved} />
       <Dialog
         open={confirmClose !== null}
         onClose={() => setConfirmClose(null)}
@@ -161,12 +186,12 @@ export function Workspace({ session }: { session: SessionDetail }) {
           <>
             <Button onClick={() => setConfirmClose(null)}>Keep it open</Button>
             <Button variant="danger" onClick={() => confirmClose !== null && closeFile(confirmClose)}>
-              Close and discard edits
+              Close and discard
             </Button>
           </>
         }
       >
-        <span className="font-mono">{confirmClose}</span> has edits that are not saved. Closing the tab throws them away.
+        <span className="font-mono">{confirmClose}</span> has unsaved edits. Closing the tab throws them away.
       </Dialog>
       <FinishDialog
         open={finishing}

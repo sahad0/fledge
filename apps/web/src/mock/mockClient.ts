@@ -16,7 +16,8 @@ import type { SocketOpener } from "../api/socket.ts";
 import { LogBuilder } from "./logBuilder.ts";
 import { MockTerminal } from "./mockTerminal.ts";
 import { ORDERS_FILES } from "./sampleFiles.ts";
-import { MockStore, type MockSession } from "./store.ts";
+import { REFUND_CLAUDE_SCREEN } from "./refundScenario.ts";
+import { MockStore, REFUND_SESSION_ID, type MockSession } from "./store.ts";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const latency = () => wait(120 + Math.random() * 230);
@@ -105,6 +106,11 @@ function checkFolder(path: string): void {
 export function createMockClient(): FledgeClient {
   const store = new MockStore();
   const terminals = new Map<string, MockTerminal>();
+  const seeded = [
+    new MockTerminal(store, REFUND_SESSION_ID, "claude", "3f1e7c2a-claude", 1, { screen: REFUND_CLAUDE_SCREEN, awaiting: "Bash" }),
+    new MockTerminal(store, REFUND_SESSION_ID, "codex", "8a4d0b6e-codex", 1),
+  ];
+  for (const terminal of seeded) terminals.set(terminal.info.id, terminal);
 
   const session = (id: string): MockSession => store.sessions.get(id) ?? fail("session_not_found", `No session ${id}.`, 404);
   const recording = (id: string): MockSession => {
@@ -168,17 +174,11 @@ export function createMockClient(): FledgeClient {
 
   return {
     mode: "mock",
-    canInspectWorkspace: true,
 
     async listSessions() {
       await latency();
       const all = [...store.sessions.values()].map((mock) => mock.detail);
       return { sessions: all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)) };
-    },
-    async inspectWorkspace(workspaceRoot) {
-      await latency();
-      checkFolder(workspaceRoot);
-      return { workspaceRoot, task: workspaceRoot.toLowerCase().includes("no-task") ? null : ORDERS_TASK };
     },
     async createSession(request) {
       await latency();

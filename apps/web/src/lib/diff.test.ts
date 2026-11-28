@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { changedLineRange, diffStats, formatStats, parseUnifiedDiff } from "./diff.ts";
+import { changedLines, formatStats, parseUnifiedDiff } from "./diff.ts";
 
 const DIFF = `--- a/api/refunds.py
 +++ b/api/refunds.py
@@ -29,13 +29,10 @@ describe("parseUnifiedDiff", () => {
   });
 });
 
-describe("diff stats", () => {
-  it("counts additions and deletions, not headers", () => {
-    expect(diffStats(DIFF)).toEqual({ additions: 2, deletions: 1 });
-  });
-  it("finds the changed range in the new file", () => {
-    expect(changedLineRange(DIFF)).toEqual({ from: 10, to: 11 });
-    expect(changedLineRange("@@ -3,1 +2,0 @@\n-gone\n")).toBeNull();
+describe("diff helpers", () => {
+  it("lists the changed lines in the new file", () => {
+    expect(changedLines(DIFF)).toEqual([10, 11]);
+    expect(changedLines("@@ -3,1 +2,0 @@\n-gone\n")).toEqual([]);
   });
   it("formats stats with a real minus sign", () => {
     expect(formatStats(41, 0)).toBe("+41 −0");

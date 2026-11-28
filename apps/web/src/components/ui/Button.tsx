@@ -6,32 +6,32 @@ export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   readonly variant?: ButtonVariant;
-  readonly size?: "sm" | "md";
-  readonly icon?: ReactNode;
+  /** A key hint shown after the label, for example "F5". */
+  readonly shortcut?: string;
 }
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: "bg-accent border-accent text-white enabled:hover:bg-accent-hover enabled:hover:border-accent-hover",
-  secondary: "bg-surface border-line text-ink enabled:hover:border-line-strong enabled:hover:bg-paper",
-  ghost: "bg-transparent border-transparent text-muted enabled:hover:text-ink enabled:hover:bg-paper",
-  danger: "bg-fail border-fail text-white enabled:hover:bg-fail-ink enabled:hover:border-fail-ink",
+  primary: "border-fg bg-fg font-semibold text-[#121212] enabled:hover:bg-white",
+  secondary: "border-line-2 bg-transparent font-medium text-fg enabled:hover:bg-raised",
+  ghost: "border-transparent bg-transparent font-medium text-fg-2 enabled:hover:text-fg",
+  danger: "border-fail bg-transparent font-medium text-fail enabled:hover:bg-raised",
 };
 
-export function Button({ variant = "secondary", size = "md", icon, className, children, type = "button", ...rest }: ButtonProps) {
+/** One primary button per screen; everything else is secondary or ghost. */
+export function Button({ variant = "secondary", shortcut, className, children, type = "button", ...rest }: ButtonProps) {
   return (
     <button
       type={type}
       className={cx(
-        "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[9px] border font-semibold whitespace-nowrap transition-colors",
-        "disabled:opacity-55",
-        size === "sm" ? "h-7 px-2.5 text-[12.5px]" : "h-[34px] px-3.5 text-[13px]",
+        "inline-flex h-7 shrink-0 items-center justify-center gap-2 rounded border px-3 text-[13px] leading-none whitespace-nowrap",
+        "disabled:opacity-50 aria-disabled:opacity-50",
         VARIANTS[variant],
         className,
       )}
       {...rest}
     >
-      {icon}
       {children}
+      {shortcut && <kbd className={cx("font-mono text-[11px] font-normal", variant === "primary" ? "text-[#55544f]" : "text-fg-3")}>{shortcut}</kbd>}
     </button>
   );
 }
@@ -41,19 +41,14 @@ export function IconButton({
   label,
   icon,
   className,
-  tone = "light",
   ...rest
-}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & { label: string; icon: ReactNode; tone?: "light" | "dark" }) {
+}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & { label: string; icon: ReactNode }) {
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
-      className={cx(
-        "inline-grid size-7 shrink-0 place-items-center rounded-md transition-colors disabled:opacity-55",
-        tone === "dark" ? "text-term-muted hover:bg-term-raised hover:text-term-ink" : "text-muted hover:bg-paper hover:text-ink",
-        className,
-      )}
+      className={cx("inline-grid size-6 shrink-0 place-items-center rounded text-fg-3 hover:bg-raised hover:text-fg disabled:opacity-50", className)}
       {...rest}
     >
       {icon}

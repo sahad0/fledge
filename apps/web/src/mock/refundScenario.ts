@@ -75,8 +75,74 @@ export function refundScenario(sessionId: string, startMs: number): LogBuilder {
   log.push("command.run", "user", null, { itemId: null, command: "pytest -q", exitCode: 0, failed: false, durationMs: 840, output: "4 passed in 0.42s" }, at(20));
   log.push("test.run", "system", null, { itemId: null, command: "pytest -q", passed: 4, failed: 0, ok: true, runner: "pytest", origin: "app" }, at(1));
 
-  prompt("Now only the payment's owner may refund. Look at api/auth.py first.", 1290);
+  prompt("Now only the payment's owner may refund. Look at api/auth.py first, then run the refund tests.", 1290);
   read("api/auth.py");
-  agent("I'll read the caller from current_user_id() and compare it with payment.owner_id.");
+  // Left unanswered on purpose: the Claude tab shows "Needs your answer" in mock mode.
+  log.push("tool.call", "agent", claude, { itemId: null, tool: "Bash", kind: "approval", input: { command: "pytest -q tests/test_refunds.py" } }, at(9));
   return log;
 }
+
+const DIM = "\x1b[90m";
+const BOLD = "\x1b[1m";
+const AGENT = "\x1b[35m";
+const GREEN = "\x1b[32m";
+const RED = "\x1b[31m";
+const YELLOW = "\x1b[33m";
+const RESET = "\x1b[0m";
+
+const BOX = 46;
+const visible = (text: string) => text.replace(/\x1b\[[0-9;]*m/g, "").length;
+
+/** Claude Code's permission prompt, drawn in the warning colour and padded to one width. */
+function permissionBox(lines: ReadonlyArray<string>): string[] {
+  const rule = "─".repeat(BOX + 2);
+  return [
+    `${YELLOW}╭${rule}╮${RESET}`,
+    ...lines.map((line) => `${YELLOW}│${RESET} ${line}${" ".repeat(BOX - visible(line))} ${YELLOW}│${RESET}`),
+    `${YELLOW}╰${rule}╯${RESET}`,
+  ];
+}
+
+/** What the open Claude Code terminal shows for the refund session, ending on a permission prompt. */
+export const REFUND_CLAUDE_SCREEN = [
+  `${DIM}> ${RESET}Add POST /refunds in api/refunds.py; reuse`,
+  "  Payment.refund and add tests in tests/test_refunds.py.",
+  "",
+  `${AGENT}●${RESET} ${BOLD}Write${RESET}(api/refunds.py)`,
+  `${DIM}  ⎿  Wrote 24 lines${RESET}`,
+  `${AGENT}●${RESET} ${BOLD}Write${RESET}(tests/test_refunds.py)`,
+  `${DIM}  ⎿  Wrote 31 lines${RESET}`,
+  `${AGENT}●${RESET} ${BOLD}Bash${RESET}(pytest -q)`,
+  `${DIM}  ⎿  ${RESET}${GREEN}2 passed${RESET}, ${RED}1 failed${RESET} in 0.47s`,
+  "",
+  "● One test fails: refunds above the remaining amount",
+  "  are accepted.",
+  "",
+  `${DIM}> ${RESET}The check must use what is left to refund:`,
+  "  amount_minor minus refunded_minor.",
+  "",
+  `${AGENT}●${RESET} ${BOLD}Update${RESET}(api/refunds.py)`,
+  `${DIM}  ⎿  Updated api/refunds.py: 2 additions, 1 removal${RESET}`,
+  `${AGENT}●${RESET} ${BOLD}Bash${RESET}(pytest -q)`,
+  `${DIM}  ⎿  ${RESET}${GREEN}3 passed${RESET} in 0.41s`,
+  "",
+  "● The check now uses the remaining amount. All 3 pass.",
+  "",
+  `${DIM}> ${RESET}Now only the payment's owner may refund. Look`,
+  "  at api/auth.py first, then run the refund tests.",
+  "",
+  `${AGENT}●${RESET} ${BOLD}Read${RESET}(api/auth.py)`,
+  `${DIM}  ⎿  Read 38 lines${RESET}`,
+  "",
+  ...permissionBox([
+    `${BOLD}Bash command${RESET}`,
+    "  pytest -q tests/test_refunds.py",
+    `  ${DIM}Run the refund tests${RESET}`,
+    "",
+    "Do you want to proceed?",
+    `${BOLD}❯ 1. Yes${RESET}`,
+    "  2. Yes, and don't ask again for pytest",
+    "  3. No, and tell Claude what to do instead",
+  ]),
+  `${DIM}  Type 1 and press Enter to approve.${RESET} `,
+].join("\r\n");

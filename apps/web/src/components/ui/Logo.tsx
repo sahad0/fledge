@@ -1,20 +1,26 @@
 import { Link } from "react-router";
 
-/** The green feather mark and lowercase wordmark. Links home unless `asLink` is false. */
+export function FeatherMark({ className = "size-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true" className={className}>
+      <path d="M2.5 13.5 13.5 2.5" />
+      <path d="M5 11c-.6-4.4 2.6-7.8 8.5-8.5" />
+      <path d="M5 11c4.4.6 7.8-2.6 8.5-8.5" />
+    </svg>
+  );
+}
+
+/** The feather mark and lowercase wordmark. Links home unless `asLink` is false. */
 export function Logo({ asLink = true }: { asLink?: boolean }) {
   const content = (
     <>
-      <span className="grid size-[26px] place-items-center rounded-lg bg-accent" aria-hidden="true">
-        <svg width="15" height="15" viewBox="0 0 16 16">
-          <path d="M3 13c0-6 4-10 10-10-1 6-4 9-8 9.5L3 13z" fill="#fff" />
-        </svg>
-      </span>
-      <span className="text-[17px] font-bold tracking-[-0.02em]">fledge</span>
+      <FeatherMark />
+      <span className="text-[15px] leading-none font-semibold tracking-[-0.01em]">fledge</span>
     </>
   );
-  if (!asLink) return <span className="flex shrink-0 items-center gap-2">{content}</span>;
+  if (!asLink) return <span className="flex shrink-0 items-center gap-2 text-fg">{content}</span>;
   return (
-    <Link to="/" className="flex shrink-0 items-center gap-2 rounded-lg text-ink no-underline" aria-label="fledge, all sessions">
+    <Link to="/" className="flex shrink-0 items-center gap-2 text-fg no-underline" aria-label="fledge, all sessions">
       {content}
     </Link>
   );

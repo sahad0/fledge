@@ -19,18 +19,16 @@ export default function WorkspacePage() {
   return (
     <>
       <TopBar />
-      <main className="grid flex-1 place-items-center">
+      <main className="mx-auto w-full max-w-[760px] px-4 py-8">
         {state.status === "error" ? (
-          <div>
-            <ErrorState error={state.error} title="Could not open this session" onRetry={() => reload()} />
-            <p className="m-0 text-center text-[13px]">
-              <Link to="/" className="font-semibold text-accent-ink underline">
-                Back to all sessions
-              </Link>
-            </p>
-          </div>
+          <>
+            <ErrorState error={state.error} title="Could not open this session" onRetry={() => reload()} className="px-0" />
+            <Link to="/" className="text-fg-2 underline hover:text-fg">
+              All sessions
+            </Link>
+          </>
         ) : (
-          <LoadingState label="Opening the workspace" lines={4} className="w-[420px]" />
+          <LoadingState label="Opening the workspace" lines={4} className="px-0" />
         )}
       </main>
     </>

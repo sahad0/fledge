@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { agentState } from "../lib/agentState.ts";
+import { headline } from "../lib/report.ts";
 import { createMockClient } from "./mockClient.ts";
 
 // Mock mode is how the UI gets reviewed without a server, so its sample data must stay coherent.
@@ -25,6 +27,23 @@ describe("mock client", () => {
     expect(report.keyMoments.length).toBeGreaterThan(0);
     const seqs = new Set(page.events.map((event) => event.seq));
     for (const moment of report.keyMoments) expect(seqs.has(moment.seq)).toBe(true);
+  });
+
+  it("covers every state the screens show", async () => {
+    const client = createMockClient();
+    const { sessions } = await client.listSessions();
+    const live = sessions.find((session) => session.status === "recording")!;
+    const events = (await client.getEvents(live.id, -1, 2000)).events;
+    expect(agentState(events, "claude")).toBe("needs_answer");
+    expect(events.some((event) => event.type === "file.edit" && event.data.actor === "human")).toBe(true);
+    const tests = events.filter((event) => event.type === "test.run").map((event) => event.data.ok);
+    expect(tests.indexOf(false)).toBeLessThan(tests.lastIndexOf(true));
+    expect((await client.listTerminals(live.id)).terminals.map((terminal) => terminal.kind)).toEqual(["claude", "codex"]);
+
+    const spike = sessions.find((session) => session.title === "Try the parser")!;
+    const report = await client.getReport(spike.id);
+    expect(headline(report)).toBe("Too little activity to assess.");
+    expect(report.skills.find((skill) => skill.key === "code_quality")?.score).toBeNull();
   });
 
   it("shows changes for the recording session and records a saved edit", async () => {

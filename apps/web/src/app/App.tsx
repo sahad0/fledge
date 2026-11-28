@@ -36,8 +36,8 @@ export function App({ client, signedOutReason }: { client: FledgeClient | null; 
 
 function PageLoading() {
   return (
-    <div role="status" className="grid flex-1 place-items-center text-[13px] text-muted">
+    <p role="status" className="m-0 px-4 py-3 text-fg-3">
       Loading…
-    </div>
+    </p>
   );
 }

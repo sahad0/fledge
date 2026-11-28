@@ -42,26 +42,13 @@ export function parseUnifiedDiff(diff: string): DiffLine[] {
   return lines;
 }
 
-export function diffStats(diff: string): { additions: number; deletions: number } {
-  let additions = 0;
-  let deletions = 0;
+/** Line numbers in the new file that a diff added or changed, ascending. */
+export function changedLines(diff: string): number[] {
+  const lines: number[] = [];
   for (const line of parseUnifiedDiff(diff)) {
-    if (line.kind === "add") additions += 1;
-    else if (line.kind === "del") deletions += 1;
+    if (line.kind === "add" && line.newNo !== null) lines.push(line.newNo);
   }
-  return { additions, deletions };
-}
-
-/** First and last line in the new file that a diff added or changed; null for pure deletions. */
-export function changedLineRange(diff: string): { from: number; to: number } | null {
-  let from: number | null = null;
-  let to: number | null = null;
-  for (const line of parseUnifiedDiff(diff)) {
-    if (line.kind !== "add" || line.newNo === null) continue;
-    from = from === null ? line.newNo : Math.min(from, line.newNo);
-    to = to === null ? line.newNo : Math.max(to, line.newNo);
-  }
-  return from === null || to === null ? null : { from, to };
+  return lines;
 }
 
 export function formatStats(additions: number | null, deletions: number | null): string {

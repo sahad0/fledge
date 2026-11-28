@@ -24,26 +24,29 @@ export function FinishDialog({ open, onClose, onConfirm, unsaved }: { open: bool
       open={open}
       onClose={onClose}
       busy={busy}
-      title="Finish this session?"
+      title="Finish the session?"
       actions={
         <>
           <Button onClick={onClose} disabled={busy}>
             Keep working
           </Button>
           <Button variant="primary" onClick={() => void confirm()} disabled={busy}>
-            {busy ? "Finishing…" : "Finish and see the report"}
+            {busy ? "Finishing…" : "Finish and score"}
           </Button>
         </>
       }
     >
-      <p className="m-0">Recording stops, open terminals are closed, and the session is scored. You cannot add to it afterwards.</p>
+      <p className="m-0">Recording stops, terminals close and the session is scored. Nothing can be added afterwards.</p>
       {unsaved > 0 && (
-        <p className="mt-2 mb-0 font-semibold text-warn-ink">
-          {unsaved === 1 ? "One file has unsaved edits. They" : `${unsaved} files have unsaved edits. They`} will not be part of the
-          session unless you save first.
+        <p className="mt-2 mb-0 border-l-2 border-warn pl-3 text-fg">
+          {unsaved === 1 ? "One file has unsaved edits." : `${unsaved} files have unsaved edits.`} Save first or they are not part of the session.
         </p>
       )}
-      {error !== null && <p className="mt-2 mb-0 text-fail-ink" role="alert">{errorMessage(error)}</p>}
+      {error !== null && (
+        <p className="mt-2 mb-0 border-l-2 border-fail pl-3 text-fg" role="alert">
+          {errorMessage(error)}
+        </p>
+      )}
     </Dialog>
   );
 }

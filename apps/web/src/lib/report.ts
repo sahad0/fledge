@@ -9,21 +9,40 @@ export const BAND_LABELS: Record<Band, string> = {
   weak: "Weak",
 };
 
-export type ScoreTone = "accent" | "warn" | "fail";
-
-/** Colour for a 0..100 score, using the same cut-offs as the bands. */
-export function scoreTone(score: number): ScoreTone {
-  if (score >= 70) return "accent";
-  if (score >= 55) return "warn";
-  return "fail";
-}
-
-export function bandTone(band: Band): ScoreTone {
-  return band === "strong" || band === "good" ? "accent" : band === "borderline" ? "warn" : "fail";
-}
-
 export function measuredSkills(skills: ReadonlyArray<SkillScore>): number {
   return skills.filter((skill) => skill.score !== null).length;
+}
+
+/** A skill label inside a sentence: "verification", but "AI steering" keeps its capitals. */
+function inSentence(label: string): string {
+  return /^[A-Z]{2}/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1);
+}
+
+/**
+ * The report's one-sentence finding: the one or two strongest measured skills and the weakest.
+ * "Strong on verification and AI steering; weakest on problem solving."
+ */
+export function headline(report: Pick<Report, "overallScore" | "skills">): string {
+  const measured = report.skills
+    .filter((skill): skill is SkillScore & { score: number } => skill.score !== null)
+    .map((skill, index) => ({ ...skill, index }))
+    // Highest first; ties keep display order so the sentence is stable.
+    .sort((a, b) => b.score - a.score || a.index - b.index);
+  if (report.overallScore === null || measured.length < 2) return "Too little activity to assess.";
+
+  const weakest = measured.at(-1)!;
+  const [top, second] = measured;
+  const strongest = [top!];
+  if (second !== undefined && second !== weakest && second.score >= 70 && top!.score - second.score <= 10) strongest.push(second);
+  // "debugging and recovery and outcome" reads as one skill; repeat "on" and put the compound last.
+  const labels = strongest.map((skill) => inSentence(skill.label)).sort((a, b) => Number(a.includes(" and ")) - Number(b.includes(" and ")));
+  const names = labels.join(labels.some((label) => label.includes(" and ")) ? " and on " : " and ");
+  const weak = inSentence(weakest.label);
+
+  if (top!.score === weakest.score) return `Even across the board at ${top!.score}; no skill stands out.`;
+  if (top!.score >= 85) return `Strong on ${names}; weakest on ${weak}.`;
+  if (top!.score >= 70) return `Solid on ${names}; weakest on ${weak}.`;
+  return `No clear strength; best on ${names}, weakest on ${weak}.`;
 }
 
 export function formatMetricValue(metric: Metric): string {

@@ -2,22 +2,22 @@ import type { ReactNode } from "react";
 
 import { Logo } from "./Logo.tsx";
 
-/** The white 54px bar from the design: logo, a divider, a title block, then right-side actions. */
-export function TopBar({ title, subtitle, children }: { title?: ReactNode; subtitle?: ReactNode; children?: ReactNode }) {
+/**
+ * The 40px bar over every screen: wordmark, then `title`, then right-side `children`. With
+ * `brandWidth` the wordmark cell lines up with the sidebar below it.
+ */
+export function TopBar({ title, children, brandWidth }: { title?: ReactNode; children?: ReactNode; brandWidth?: number }) {
   return (
-    <header className="flex h-[54px] shrink-0 items-center gap-3.5 border-b border-line bg-surface px-[18px]">
-      <Logo />
-      {title !== undefined && (
-        <>
-          <div className="h-[22px] w-px shrink-0 bg-line" aria-hidden="true" />
-          <div className="min-w-0">
-            <h1 className="m-0 truncate text-[14px] font-semibold">{title}</h1>
-            {subtitle && <div className="truncate text-[12.5px] text-muted">{subtitle}</div>}
-          </div>
-        </>
-      )}
+    <header className="no-print flex h-10 shrink-0 items-center border-b border-line bg-panel">
+      <div
+        className={brandWidth === undefined ? "flex h-full items-center px-4" : "flex h-full shrink-0 items-center border-r border-line px-4"}
+        style={brandWidth === undefined ? undefined : { width: brandWidth }}
+      >
+        <Logo />
+      </div>
+      {title !== undefined && <div className="flex h-full min-w-0 items-center gap-3 px-4">{title}</div>}
       <div className="flex-1" />
-      <div className="flex shrink-0 items-center gap-2.5">{children}</div>
+      <div className="flex h-full shrink-0 items-center gap-3 px-4">{children}</div>
     </header>
   );
 }

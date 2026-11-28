@@ -52,10 +52,7 @@ export function createHttpClient(token: string, onUnauthorized: () => void): Fle
 
   return {
     mode: "server",
-    // The contract has no route to read a folder's task before a session starts.
-    canInspectWorkspace: false,
     listSessions: (limit = 50) => request("GET", `/api/sessions?limit=${limit}`),
-    inspectWorkspace: () => Promise.reject(new ApiError("not_found", "Folder preview is not available.", 404)),
     createSession: (body) => request("POST", "/api/sessions", body),
     getSession: (id) => request("GET", session(id)),
     endSession: (id) => request("POST", `${session(id)}/end`),

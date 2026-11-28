@@ -4,24 +4,19 @@ import type { EventStreamMessage, FledgeEvent, SessionDetail } from "@fledge/cor
 import { useClient } from "../../api/context.tsx";
 import { useReconnectingSocket } from "../../hooks/useReconnectingSocket.ts";
 
-/** Replayed on connect so the attribution strip knows recent edits after a page reload. */
+/** Replayed on connect so the feed and agent states are right after a page reload. */
 const BACKLOG = 200;
-
-export interface LastEdit {
-  readonly actor: "agent" | "human";
-  readonly provider: string | null;
-  readonly ts: string;
-  readonly diff: string | null;
-}
+/** Recent events kept in memory; the feed shows five and agent states only need the latest turn. */
+const KEEP = 500;
 
 /**
- * Follows the session's event stream: the live event count, the latest edit per file, and a
- * callback for each new event. Reconnects resume after the last seen seq.
+ * Follows the session's event stream: the live event count, the recent events, and a callback
+ * for each new one. Reconnects resume after the last seen seq.
  */
 export function useSessionEvents(session: SessionDetail, onEvent: (event: FledgeEvent, live: boolean) => void) {
   const client = useClient();
   const [lastSeq, setLastSeq] = useState<number | null>(session.lastSeq);
-  const [edits, setEdits] = useState<ReadonlyMap<string, LastEdit>>(new Map());
+  const [recent, setRecent] = useState<ReadonlyArray<FledgeEvent>>([]);
   const cursor = useRef(Math.max(-1, (session.lastSeq ?? -1) - BACKLOG));
   const liveAfter = useRef(session.lastSeq ?? -1);
   const onEventRef = useRef(onEvent);
@@ -45,20 +40,12 @@ export function useSessionEvents(session: SessionDetail, onEvent: (event: Fledge
       if (event.seq <= cursor.current) return;
       cursor.current = event.seq;
       setLastSeq((seq) => Math.max(seq ?? -1, event.seq));
-      if (event.type === "file.edit" && typeof event.data.path === "string") {
-        const path = event.data.path.replaceAll("\\", "/");
-        const edit: LastEdit = {
-          actor: event.data.actor === "human" ? "human" : "agent",
-          provider: event.provider,
-          ts: event.ts,
-          diff: typeof event.data.diff === "string" ? event.data.diff : null,
-        };
-        setEdits((previous) => new Map(previous).set(path, edit));
-      }
+      setRecent((list) => (list.length >= KEEP ? [...list.slice(list.length - KEEP + 1), event] : [...list, event]));
       onEventRef.current(event, event.seq > liveAfter.current);
     },
   );
 
   const count = Math.max(session.eventCount, lastSeq === null ? 0 : lastSeq + 1);
-  return { count, status, edits };
+  const lastTest = recent.findLast((event) => event.type === "test.run") ?? null;
+  return { count, status, recent, lastTest };
 }

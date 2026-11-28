@@ -5,27 +5,42 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 
 import { useClient } from "../../api/context.tsx";
-import { Pill } from "../../components/ui/Pill.tsx";
 import { useReconnectingSocket } from "../../hooks/useReconnectingSocket.ts";
 
-const cssVar = (name: string, fallback: string) =>
-  getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-const MONO = 'ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace';
+/** xterm colours from the Workbench tokens; ANSI hues are muted to sit with the rest of the UI. */
+function terminalTheme() {
+  return {
+    background: token("--bg-0"),
+    foreground: "#d4d3cf",
+    cursor: token("--text"),
+    cursorAccent: token("--bg-0"),
+    selectionBackground: "#3d3a52",
+    black: token("--bg-2"),
+    red: token("--fail"),
+    green: token("--pass"),
+    yellow: token("--warn"),
+    blue: token("--human"),
+    magenta: token("--agent"),
+    cyan: "#7fb8b0",
+    white: token("--text-2"),
+    brightBlack: token("--text-3"),
+    brightRed: "#f08a80",
+    brightGreen: "#74d3a2",
+    brightYellow: "#ebbb63",
+    brightBlue: "#86c4d6",
+    brightMagenta: "#bfb2ea",
+    brightCyan: "#9ccbc4",
+    brightWhite: token("--text"),
+  };
+}
 
 /**
  * One xterm.js terminal wired to /ws/terminals/:id. The server repaints with a snapshot on every
  * connect, so a reconnect resets the screen first. Stays mounted while hidden to keep its buffer.
  */
-export function TerminalView({
-  terminal,
-  active,
-  onExit,
-}: {
-  terminal: TerminalInfo;
-  active: boolean;
-  onExit: (exitCode: number | null) => void;
-}) {
+export function TerminalView({ terminal, active, onExit }: { terminal: TerminalInfo; active: boolean; onExit: (exitCode: number | null) => void }) {
   const client = useClient();
   const box = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
@@ -74,18 +89,13 @@ export function TerminalView({
     const element = box.current;
     if (element === null) return;
     const screen = new Terminal({
-      fontFamily: MONO,
-      fontSize: 13,
-      lineHeight: 1.25,
+      fontFamily: '"IBM Plex Mono", ui-monospace, Consolas, monospace',
+      fontSize: 12.5,
+      lineHeight: 1.5,
       cursorBlink: false,
       scrollback: 5000,
       allowProposedApi: false,
-      theme: {
-        background: cssVar("--term", "#141a17"),
-        foreground: cssVar("--term-ink", "#d7e0d9"),
-        cursor: cssVar("--term-ink", "#d7e0d9"),
-        selectionBackground: "#3a4a41",
-      },
+      theme: terminalTheme(),
     });
     const fitAddon = new FitAddon();
     screen.loadAddon(fitAddon);
@@ -99,13 +109,20 @@ export function TerminalView({
     });
 
     let frame = 0;
-    const observer = new ResizeObserver(() => {
+    const refit = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         if (element.offsetWidth > 0 && element.offsetHeight > 0) fitAddon.fit();
       });
-    });
+    };
+    const observer = new ResizeObserver(refit);
     observer.observe(element);
+    // Cell size is measured from the font, so measure again once Plex Mono has loaded.
+    void document.fonts.load('12.5px "IBM Plex Mono"').then(() => {
+      if (term.current !== screen) return;
+      screen.options.fontFamily = '"IBM Plex Mono", ui-monospace, Consolas, monospace';
+      refit();
+    });
 
     return () => {
       cancelAnimationFrame(frame);
@@ -127,11 +144,11 @@ export function TerminalView({
 
   return (
     <div className="relative min-h-0 flex-1">
-      <div ref={box} className="fl-terminal absolute inset-0 py-2.5 pl-3.5 pr-1" aria-label={`${terminal.title} terminal`} />
+      <div ref={box} className="fl-terminal absolute inset-0 py-3 pr-1 pl-4" aria-label={`${terminal.title} terminal`} />
       {status === "reconnecting" && (
-        <Pill tone="warn" className="absolute top-2 right-3" role="status">
-          Reconnecting…
-        </Pill>
+        <p role="status" className="absolute top-0 right-0 m-0 border-b border-l border-line bg-panel px-2 font-mono text-[11.5px] text-warn">
+          reconnecting
+        </p>
       )}
     </div>
   );

@@ -33,44 +33,11 @@ export function formatCountdown(remainingMs: number): string {
   return over ? `${clock} over` : `${clock} left`;
 }
 
-/** "just now", "40 seconds ago", "3 minutes ago", "2 hours ago", "5 days ago". */
-export function formatRelative(iso: string, nowMs: number): string {
-  const then = Date.parse(iso);
-  if (!Number.isFinite(then)) return "";
-  const seconds = Math.round((nowMs - then) / 1000);
-  if (seconds < 10) return "just now";
-  if (seconds < 60) return `${seconds} seconds ago`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return minutes === 1 ? "1 minute ago" : `${minutes} minutes ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
-  const days = Math.floor(hours / 24);
-  return days === 1 ? "1 day ago" : `${days} days ago`;
-}
-
-const dateTime = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
 const dateOnly = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
-
-export function formatDateTime(iso: string): string {
-  const ms = Date.parse(iso);
-  return Number.isFinite(ms) ? dateTime.format(ms) : "";
-}
 
 export function formatDate(iso: string): string {
   const ms = Date.parse(iso);
   return Number.isFinite(ms) ? dateOnly.format(ms) : "";
-}
-
-/** A 0..1 share as a whole percent; tiny non-zero shares show as "<1%". */
-export function formatShare(share: number): string {
-  if (share > 0 && share < 0.005) return "<1%";
-  return `${Math.round(share * 100)}%`;
 }
 
 export function plural(count: number, one: string, many = `${one}s`): string {

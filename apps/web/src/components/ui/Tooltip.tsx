@@ -24,8 +24,8 @@ export function Tooltip({
         role="tooltip"
         id={id}
         className={cx(
-          "pointer-events-none invisible absolute top-[calc(100%_+_6px)] z-50 w-max max-w-[260px] rounded-lg bg-ink px-2.5 py-1.5 text-[12px] leading-snug font-normal text-white opacity-0",
-          "group-focus-within/tip:visible group-focus-within/tip:opacity-100 group-hover/tip:visible group-hover/tip:opacity-100",
+          "pointer-events-none invisible absolute top-[calc(100%_+_4px)] z-50 w-max max-w-[280px] border border-line-2 bg-raised px-2 py-1 text-[12px] leading-4 font-normal text-fg",
+          "group-focus-within/tip:visible group-hover/tip:visible",
           align === "start" && "left-0",
           align === "center" && "left-1/2 -translate-x-1/2",
           align === "end" && "right-0",

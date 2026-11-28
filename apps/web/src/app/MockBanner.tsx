@@ -1,8 +1,8 @@
 /** A thin strip so nobody mistakes the sample data for a real session. */
 export function MockBanner() {
   return (
-    <div className="shrink-0 bg-warn-soft px-[18px] py-1 text-center text-[12px] font-semibold text-warn-ink">
-      Sample data. This is mock mode, not connected to a Fledge server.
+    <div className="no-print flex h-5 shrink-0 items-center justify-center border-b border-line bg-base font-mono text-[11px] text-warn">
+      mock mode: sample data, not connected to a Fledge server
     </div>
   );
 }

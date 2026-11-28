@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { baseName, formatClock, formatCountdown, formatDuration, formatRelative, formatShare, msBetween, truncate } from "./format.ts";
+import { baseName, formatClock, formatCountdown, formatDuration, msBetween, truncate } from "./format.ts";
 
 describe("formatClock", () => {
   it("pads minutes and seconds", () => {
@@ -39,26 +39,7 @@ describe("formatCountdown", () => {
   });
 });
 
-describe("formatRelative", () => {
-  const now = Date.parse("2026-11-28T12:00:00Z");
-  it("describes recent times in words", () => {
-    expect(formatRelative("2026-11-28T11:59:55Z", now)).toBe("just now");
-    expect(formatRelative("2026-11-28T11:59:20Z", now)).toBe("40 seconds ago");
-    expect(formatRelative("2026-11-28T11:59:00Z", now)).toBe("1 minute ago");
-    expect(formatRelative("2026-11-28T09:00:00Z", now)).toBe("3 hours ago");
-    expect(formatRelative("2026-11-26T12:00:00Z", now)).toBe("2 days ago");
-  });
-  it("returns nothing for an invalid stamp", () => {
-    expect(formatRelative("not a date", now)).toBe("");
-  });
-});
-
 describe("small helpers", () => {
-  it("formats shares", () => {
-    expect(formatShare(0.4567)).toBe("46%");
-    expect(formatShare(0.001)).toBe("<1%");
-    expect(formatShare(0)).toBe("0%");
-  });
   it("takes the last segment of Windows and POSIX paths", () => {
     expect(baseName("C:\\Users\\you\\code\\payments-api")).toBe("payments-api");
     expect(baseName("/home/you/code/shop-cart/")).toBe("shop-cart");

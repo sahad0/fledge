@@ -1,67 +1,94 @@
 import type { SessionDetail } from "@fledge/core";
-import { FlaskConical } from "lucide-react";
 
 import { Button } from "../../components/ui/Button.tsx";
-import { Pill } from "../../components/ui/Pill.tsx";
 import { Tooltip } from "../../components/ui/Tooltip.tsx";
 import { TopBar } from "../../components/ui/TopBar.tsx";
+import { useNow } from "../../hooks/useNow.ts";
 import type { SocketStatus } from "../../hooks/useReconnectingSocket.ts";
-import { baseName, plural } from "../../lib/format.ts";
-import { Countdown } from "./Countdown.tsx";
-import { TestResultPanel, type TestState } from "./TestResultPanel.tsx";
+import { cx } from "../../lib/cx.ts";
+import { baseName, formatClock, formatCountdown } from "../../lib/format.ts";
+
+/** Elapsed recording time and, with a limit, the time left. Re-renders once a second on its own. */
+function Clocks({ startedAt, limitMinutes, streamStatus }: { startedAt: string; limitMinutes: number | null; streamStatus: SocketStatus }) {
+  const now = useNow(1000);
+  const start = Date.parse(startedAt);
+  const elapsed = (now - start) / 1000;
+  const hours = Math.floor(elapsed / 3600);
+  const clock = hours > 0 ? formatClock(elapsed) : `00:${formatClock(elapsed)}`;
+  const remaining = limitMinutes === null ? null : start + limitMinutes * 60_000 - now;
+  return (
+    <>
+      <span className="flex items-center gap-2 font-mono text-[12px] font-medium" title="Recording">
+        <i aria-hidden="true" className="size-2 rounded-full bg-rec" />
+        <span className="sr-only">Recording for </span>
+        {clock}
+      </span>
+      {streamStatus === "reconnecting" && (
+        <span role="status" className="font-mono text-[12px] text-warn">
+          reconnecting
+        </span>
+      )}
+      {remaining !== null && (
+        <span
+          className={cx("font-mono text-[12px]", remaining < 0 ? "text-fail" : remaining < 5 * 60_000 ? "text-warn" : "text-fg-2")}
+          title={`${limitMinutes} minute time limit`}
+        >
+          {formatCountdown(remaining)}
+        </span>
+      )}
+    </>
+  );
+}
 
 export function WorkspaceBar({
   session,
-  eventCount,
+  brandWidth,
   streamStatus,
-  tests,
+  testsRunning,
   onRunTests,
-  onCloseTests,
   onFinish,
 }: {
   session: SessionDetail;
-  eventCount: number;
+  brandWidth: number;
   streamStatus: SocketStatus;
-  tests: TestState;
+  testsRunning: boolean;
   onRunTests: () => void;
-  onCloseTests: () => void;
   onFinish: () => void;
 }) {
   const task = session.task;
   const noTests = task === null ? "This session has no task file, so there is no test command." : task.testCommand === null ? "The task does not define a test command." : null;
-  const running = tests.kind === "running";
+  const title = task?.title ?? session.title;
 
   return (
-    <TopBar title={task?.title ?? session.title} subtitle={<span className="font-mono">{baseName(session.workspaceRoot)}</span>}>
-      <title>{`${task?.title ?? session.title} · Fledge`}</title>
-      {streamStatus === "reconnecting" ? (
-        <Pill tone="warn" dot role="status">
-          Reconnecting…
-        </Pill>
+    <TopBar
+      brandWidth={brandWidth}
+      title={
+        <>
+          <title>{`${title} · Fledge`}</title>
+          <h1 className="m-0 truncate text-[13px] font-medium">{title}</h1>
+          <span className="truncate font-mono text-[12px] text-fg-3" title={session.workspaceRoot}>
+            {baseName(session.workspaceRoot)}
+          </span>
+        </>
+      }
+    >
+      <Clocks startedAt={session.createdAt} limitMinutes={task?.timeLimitMinutes ?? null} streamStatus={streamStatus} />
+      <span aria-hidden="true" className="h-4 w-px bg-line" />
+      {noTests === null ? (
+        <Button onClick={onRunTests} disabled={testsRunning}>
+          {testsRunning ? "Running tests…" : "Run tests"}
+        </Button>
       ) : (
-        <Pill tone="accent" dot title="Everything in this workspace is being recorded">
-          Recording · {plural(eventCount, "event")}
-        </Pill>
+        <Tooltip content={noTests} align="end">
+          {(describedBy) => (
+            <Button aria-disabled="true" {...describedBy}>
+              Run tests
+            </Button>
+          )}
+        </Tooltip>
       )}
-      {task?.timeLimitMinutes != null && <Countdown startedAt={session.createdAt} limitMinutes={task.timeLimitMinutes} />}
-      <div className="relative">
-        {noTests === null ? (
-          <Button icon={<FlaskConical size={14} aria-hidden="true" />} onClick={onRunTests} disabled={running}>
-            {running ? "Running tests…" : "Run tests"}
-          </Button>
-        ) : (
-          <Tooltip content={noTests} align="end">
-            {(describedBy) => (
-              <Button icon={<FlaskConical size={14} aria-hidden="true" />} aria-disabled="true" className="opacity-55" {...describedBy}>
-                Run tests
-              </Button>
-            )}
-          </Tooltip>
-        )}
-        <TestResultPanel state={tests} onClose={onCloseTests} />
-      </div>
       <Button variant="primary" onClick={onFinish}>
-        Finish session
+        Finish
       </Button>
     </TopBar>
   );

@@ -7,6 +7,13 @@ const GREEN = "\x1b[32m";
 const CYAN = "\x1b[36m";
 const RESET = "\x1b[0m";
 
+export interface MockHistory {
+  /** What the screen already shows. */
+  readonly screen: string;
+  /** The tool a pending permission prompt asks about, or null. */
+  readonly awaiting: string | null;
+}
+
 const LABELS: Record<TerminalKind, string> = { claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI", shell: "Plain shell" };
 
 /**
@@ -20,8 +27,10 @@ export class MockTerminal {
   #screen = "";
   #line = "";
   #send: ((message: TerminalServerMessage) => void) | null = null;
+  /** The agent is waiting on a permission prompt; the next line typed answers it. */
+  #awaiting: string | null = null;
 
-  constructor(store: MockStore, sessionId: string, kind: TerminalKind, id: string, count: number) {
+  constructor(store: MockStore, sessionId: string, kind: TerminalKind, id: string, count: number, history?: MockHistory) {
     this.#store = store;
     this.info = {
       id,
@@ -35,6 +44,12 @@ export class MockTerminal {
       exitCode: null,
       createdAt: new Date().toISOString(),
     };
+    if (history !== undefined) {
+      this.#write(history.screen);
+      this.#awaiting = history.awaiting;
+      if (this.#awaiting === null) this.#prompt();
+      return;
+    }
     this.#write(
       kind === "shell"
         ? `${DIM}Mock shell. Try ls, pytest, git status or exit.${RESET}\r\n`
@@ -98,6 +113,7 @@ export class MockTerminal {
   #run(line: string): void {
     if (line === "") return this.#prompt();
     if (this.info.kind === "shell") return this.#shell(line);
+    if (this.#awaiting !== null) return this.#answer(line);
     const session = this.info.sessionId;
     this.#store.append(session, "prompt.submitted", "user", this.info.kind, { itemId: null, text: line, chars: line.length, intent: "prompt" });
     this.#write(`\r\n${DIM}● Thinking…${RESET}\r\n`);
@@ -105,8 +121,34 @@ export class MockTerminal {
       this.#write(`\r\n● I'll add a note about the owner check to api/refunds.py.\r\n\r\n`);
       this.#agentEdit();
       this.#write(`${DIM}● Edit(api/refunds.py)\r\n  ⎿ Updated with 1 addition${RESET}\r\n\r\n`);
+      this.#store.append(session, "agent.response", "agent", this.info.kind, { itemId: null, text: "Added a note about the owner check.", chars: 35, phase: "final" });
       this.#prompt();
     }, 1200);
+  }
+
+  /** Answers the pending permission prompt: "1" or "y" approves, anything else denies. */
+  #answer(line: string): void {
+    const tool = this.#awaiting ?? "Bash";
+    this.#awaiting = null;
+    const session = this.info.sessionId;
+    const approved = line === "1" || line.toLowerCase().startsWith("y");
+    if (!approved) {
+      this.#write(`${DIM}  ⎿ Denied. Tell Claude what to do instead.${RESET}\r\n\r\n`);
+      this.#store.append(session, "agent.response", "agent", this.info.kind, { itemId: null, text: "Understood, I will not run it.", chars: 29, phase: "final" });
+      return this.#prompt();
+    }
+    this.#store.append(session, "tool.result", "agent", this.info.kind, {
+      itemId: null,
+      tool,
+      status: "completed",
+      durationMs: 820,
+      output: "5 passed, 1 failed",
+      approval: { decision: "approved", latencyMs: 41_000 },
+    });
+    this.#store.append(session, "test.run", "agent", this.info.kind, { itemId: null, command: "pytest -q tests/test_refunds.py", passed: 5, failed: 1, ok: false, runner: "pytest", origin: "agent" });
+    this.#write(`  ⎿ ${GREEN}5 passed${RESET}, \x1b[31m1 failed${RESET} in 0.52s\r\n\r\n● The owner check is missing, so test_only_owner_can_refund fails. Shall I add it?\r\n\r\n`);
+    this.#store.append(session, "agent.response", "agent", this.info.kind, { itemId: null, text: "The owner check is missing, so test_only_owner_can_refund fails.", chars: 63, phase: "final" });
+    this.#prompt();
   }
 
   #agentEdit(): void {

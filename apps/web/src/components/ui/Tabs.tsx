@@ -8,7 +8,7 @@ export interface TabItem {
   readonly label: ReactNode;
   /** Plain-text name, used for the close button's label and as a tooltip. */
   readonly name: string;
-  /** Shown after the label, for example an unsaved-changes dot. */
+  /** Shown after the label, for example an unsaved dot or an agent state. */
   readonly badge?: ReactNode;
   readonly onClose?: () => void;
 }
@@ -17,8 +17,8 @@ export const tabId = (prefix: string, id: string) => `${prefix}-tab-${id}`;
 export const panelId = (prefix: string, id: string) => `${prefix}-panel-${id}`;
 
 /**
- * A tablist with arrow-key navigation. Closable tabs close with Delete, or with the small button
- * for pointer users. `tone="dark"` sits on the terminal panel.
+ * A 36px strip of flat tabs; the selected one sits on the pane colour with a 2px underline.
+ * Arrow keys move between tabs; closable tabs close with Delete or their small button.
  */
 export function Tabs({
   items,
@@ -26,7 +26,6 @@ export function Tabs({
   onChange,
   label,
   idPrefix,
-  tone = "light",
   trailing,
 }: {
   items: ReadonlyArray<TabItem>;
@@ -34,7 +33,6 @@ export function Tabs({
   onChange: (id: string) => void;
   label: string;
   idPrefix: string;
-  tone?: "light" | "dark";
   trailing?: ReactNode;
 }) {
   const refs = useRef(new Map<string, HTMLButtonElement>());
@@ -56,32 +54,18 @@ export function Tabs({
     event.preventDefault();
   };
 
-  const dark = tone === "dark";
   return (
-    <div
-      className={cx(
-        "flex shrink-0 items-end gap-0.5 overflow-x-auto px-2 pt-1.5",
-        // An inset shadow, not a border, draws the baseline so the selected tab can cover it.
-        dark ? "bg-term-raised" : "bg-paper shadow-[inset_0_-1px_0_var(--line)]",
-      )}
-    >
-      <div role="tablist" aria-label={label} className="flex min-w-0 items-end gap-0.5">
+    <div className="flex h-9 shrink-0 items-stretch border-b border-line bg-panel">
+      <div role="tablist" aria-label={label} className="flex min-w-0 items-stretch overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {items.map((item, index) => {
           const selected = item.id === value;
-          // With nothing selected, the first tab still takes keyboard focus.
           const focusable = selected || (index === 0 && !items.some((other) => other.id === value));
           return (
             <div
               key={item.id}
               className={cx(
-                "group relative flex shrink-0 items-center rounded-t-lg",
-                dark
-                  ? selected
-                    ? "bg-term text-term-ink"
-                    : "text-term-muted hover:text-term-ink"
-                  : selected
-                    ? "border border-b-0 border-line bg-surface text-ink"
-                    : "border border-b-0 border-transparent text-muted hover:text-ink",
+                "relative flex shrink-0 items-center border-r border-line",
+                selected ? "bg-base text-fg after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-fg" : "text-fg-2 hover:text-fg",
               )}
             >
               <button
@@ -99,11 +83,7 @@ export function Tabs({
                 title={item.name}
                 onClick={() => onChange(item.id)}
                 onKeyDown={(event) => onKeyDown(event, index, item)}
-                className={cx(
-                  "flex max-w-[220px] items-center gap-1.5 rounded-t-lg py-[7px] text-[13px] outline-offset-[-2px]",
-                  item.onClose ? "pr-1 pl-3" : "px-3",
-                  selected && "font-semibold",
-                )}
+                className={cx("flex h-full max-w-[260px] items-center gap-2 outline-offset-[-2px]", item.onClose ? "pr-1 pl-4" : "px-4")}
               >
                 <span className="truncate">{item.label}</span>
                 {item.badge}
@@ -115,12 +95,9 @@ export function Tabs({
                   aria-label={`Close ${item.name}`}
                   title={`Close ${item.name}`}
                   onClick={item.onClose}
-                  className={cx(
-                    "mr-1.5 inline-grid size-5 place-items-center rounded",
-                    dark ? "hover:bg-term-raised" : "hover:bg-paper",
-                  )}
+                  className="mr-2 inline-grid size-5 place-items-center rounded text-fg-3 hover:bg-raised hover:text-fg"
                 >
-                  <X size={13} aria-hidden="true" />
+                  <X size={11} aria-hidden="true" />
                 </button>
               )}
             </div>

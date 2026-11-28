@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { stripAnsi } from "../../api/contract.ts";
 import { errorMessage } from "../../api/errors.ts";
 import { IconButton } from "../../components/ui/Button.tsx";
-import { Pill } from "../../components/ui/Pill.tsx";
+import { cx } from "../../lib/cx.ts";
 import { testCounts } from "../../lib/events.ts";
 import { formatDuration } from "../../lib/format.ts";
 
@@ -15,22 +15,25 @@ export type TestState =
   | { readonly kind: "done"; readonly result: TestRunResponse }
   | { readonly kind: "error"; readonly error: unknown };
 
-function verdict(result: TestRunResponse): { tone: "accent" | "fail" | "warn"; text: string } {
-  if (result.timedOut) return { tone: "warn", text: "Timed out" };
-  return result.ok ? { tone: "accent", text: "Passed" } : { tone: "fail", text: "Failed" };
+function verdict(result: TestRunResponse): { tone: string; text: string } {
+  if (result.timedOut) return { tone: "text-warn", text: "Timed out" };
+  return result.ok ? { tone: "text-pass", text: "Passed" } : { tone: "text-fail", text: "Failed" };
 }
 
-/** Floating result under the Run tests button; the workspace stays usable behind it. */
-export function TestResultPanel({ state, onClose }: { state: TestState; onClose: () => void }) {
-  const [showOutput, setShowOutput] = useState(false);
+/** A docked panel above the status bar, like an editor's output pane. The workspace stays usable. */
+export function TestResultPanel({ state, command, onClose }: { state: TestState; command: string | null; onClose: () => void }) {
+  const [showOutput, setShowOutput] = useState(true);
   const heading = useRef<HTMLHeadingElement>(null);
 
+  // Moves focus to the result when a run finishes, so keyboard and screen reader users hear it.
   useEffect(() => {
     if (state.kind === "done" || state.kind === "error") heading.current?.focus();
-    setShowOutput(false);
+    if (state.kind === "done") setShowOutput(!state.result.ok);
   }, [state]);
 
   if (state.kind === "idle") return null;
+  const result = state.kind === "done" ? state.result : null;
+  const outcome = result ? verdict(result) : null;
 
   return (
     <section
@@ -38,53 +41,40 @@ export function TestResultPanel({ state, onClose }: { state: TestState; onClose:
       onKeyDown={(event) => {
         if (event.key === "Escape") onClose();
       }}
-      className="absolute top-[calc(100%_+_8px)] right-0 z-40 flex max-h-[70vh] w-[460px] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-[0_18px_40px_-18px_rgb(27_31_26/0.35)]"
+      className="flex max-h-[40vh] shrink-0 flex-col border-t border-line bg-panel"
     >
-      <div className="flex items-center gap-2 border-b border-line py-2 pr-2 pl-3.5">
-        <h2 id="test-result-heading" ref={heading} tabIndex={-1} className="m-0 flex-1 text-[13.5px] font-semibold outline-none">
-          {state.kind === "running" ? "Running tests…" : "Test run"}
+      <div className="flex h-8 shrink-0 items-center gap-3 pr-2 pl-4">
+        <h2 id="test-result-heading" ref={heading} tabIndex={-1} className="m-0 text-[13px] font-semibold outline-none">
+          Tests
         </h2>
-        <IconButton label="Close test result" icon={<X size={15} />} onClick={onClose} />
-      </div>
-      <div aria-live="polite" className="min-h-0 overflow-y-auto px-3.5 py-3 text-[13px]">
-        {state.kind === "running" && <p className="m-0 text-muted">The task's test command is running in the workspace. This can take a few minutes.</p>}
-        {state.kind === "error" && <p className="m-0 text-fail-ink">{errorMessage(state.error)}</p>}
-        {state.kind === "done" && <Result result={state.result} showOutput={showOutput} onToggle={() => setShowOutput(!showOutput)} />}
-      </div>
-    </section>
-  );
-}
-
-function Result({ result, showOutput, onToggle }: { result: TestRunResponse; showOutput: boolean; onToggle: () => void }) {
-  const { tone, text } = verdict(result);
-  const counts = testCounts(result.passed, result.failed);
-  return (
-    <>
-      <div className="flex flex-wrap items-center gap-2">
-        <Pill tone={tone} dot>
-          {text}
-        </Pill>
-        {counts && <span className="font-semibold tabular-nums">{counts}</span>}
-        <span className="text-muted">
-          {result.exitCode === null ? "" : `exit ${result.exitCode} · `}
-          {formatDuration(result.durationMs)}
+        <span aria-live="polite" className="flex min-w-0 flex-1 items-center gap-3">
+          {state.kind === "running" && <span className="text-fg-2">Running {command ?? "the test command"}…</span>}
+          {state.kind === "error" && <span className="text-fail">{errorMessage(state.error)}</span>}
+          {result && outcome && (
+            <>
+              <span className={cx("font-medium", outcome.tone)}>{outcome.text}</span>
+              <span className="font-mono text-[12px]">{testCounts(result.passed, result.failed)}</span>
+              <span className="min-w-0 truncate font-mono text-[12px] text-fg-3" title={result.command}>
+                {result.command}
+                {result.exitCode === null ? "" : `  exit ${result.exitCode}`}
+                {`  ${formatDuration(result.durationMs)}`}
+              </span>
+            </>
+          )}
         </span>
+        {result && (
+          <button type="button" aria-expanded={showOutput} onClick={() => setShowOutput(!showOutput)} className="px-2 text-fg-2 hover:text-fg">
+            {showOutput ? "Hide output" : "Show output"}
+          </button>
+        )}
+        <IconButton label="Close test result" icon={<X size={12} />} onClick={onClose} />
       </div>
-      <p className="mt-2 mb-0 truncate font-mono text-[12px] text-muted" title={result.command}>
-        {result.runner ? `${result.runner}: ` : ""}
-        {result.command}
-      </p>
-      <button type="button" aria-expanded={showOutput} onClick={onToggle} className="mt-2.5 text-[12.5px] font-semibold text-accent-ink underline">
-        {showOutput ? "Hide output" : "Show output"}
-      </button>
-      {showOutput && (
-        <>
-          {result.outputTruncated && <p className="mt-2 mb-0 text-[12px] text-muted">Showing the last 16 KB of output.</p>}
-          <pre className="mt-2 mb-0 max-h-[340px] overflow-auto rounded-lg bg-term p-3 font-mono text-[12px] leading-[1.5] whitespace-pre-wrap text-term-ink">
-            {stripAnsi(result.output) || "(no output)"}
-          </pre>
-        </>
+      {result && showOutput && (
+        <div className="min-h-0 overflow-auto border-t border-line bg-base">
+          {result.outputTruncated && <p className="m-0 px-4 pt-2 text-fg-3">Showing the last 16 KB of output.</p>}
+          <pre className="m-0 px-4 py-2 font-mono text-[12px] leading-[18px] whitespace-pre-wrap text-fg">{stripAnsi(result.output) || "(no output)"}</pre>
+        </div>
       )}
-    </>
+    </section>
   );
 }
