@@ -4,6 +4,7 @@ import {
   ReportBundleInput,
   scoreSession,
   type CandidateNote,
+  type ScoredSession,
   type FledgeEvent,
   type InspectBundleResponse,
   type Report,
@@ -14,15 +15,33 @@ import { findChainBreak, hashEvent } from "@fledge/core/node";
 import { ApiError } from "./errors.ts";
 import { toSummary } from "./store.ts";
 
+export const brokenChainReason = (seq: number) =>
+  `Event ${seq} was changed, removed or reordered after it was recorded, so the log cannot be trusted and this report gives no score.`;
+
+/** Scores computed from a log that failed verification are not given out anywhere. */
+function withholdScores(scored: ScoredSession): ScoredSession {
+  return {
+    ...scored,
+    overallScore: null,
+    band: null,
+    skills: scored.skills.map((skill) => ({ ...skill, score: null })),
+  };
+}
+
 export function buildReport(
   session: SessionDetail,
   events: ReadonlyArray<FledgeEvent>,
   notes: ReadonlyArray<CandidateNote>,
   chainBreak: number | null = findChainBreak(events),
+  scored: ScoredSession = scoreSession(toSummary(session), events),
 ): Report {
   return {
-    ...scoreSession(toSummary(session), events),
-    chain: { checked: events.length, firstBrokenSeq: chainBreak },
+    ...(chainBreak === null ? scored : withholdScores(scored)),
+    chain: {
+      checked: events.length,
+      firstBrokenSeq: chainBreak,
+      reason: chainBreak === null ? null : brokenChainReason(chainBreak),
+    },
     notes,
     generatedAt: new Date().toISOString(),
   };
@@ -70,13 +89,20 @@ export function inspectBundle(body: unknown): InspectBundleResponse {
   }
 
   const notes: CandidateNote[] = bundle.notes;
-  const report = buildReport(session, events, notes, firstBrokenSeq);
+  const scored = scoreSession(toSummary(session), events);
+  const report = buildReport(session, events, notes, firstBrokenSeq, scored);
+  // "Do the bundled numbers follow from the bundled events?" A bundled report made from a log that
+  // was already broken has its scores withheld, so compare it with the withheld version; any other
+  // is compared with the scores the events produce, so a broken chain alone does not decide it.
+  const bundledChain = (bundle.report as { chain?: { firstBrokenSeq?: unknown } }).chain;
+  const bundledWithheld = bundledChain?.firstBrokenSeq !== null && bundledChain?.firstBrokenSeq !== undefined;
+  const expected = bundledWithheld ? withholdScores(scored) : scored;
   return {
     verified: {
       chainOk: firstBrokenSeq === null,
       firstBrokenSeq,
       checked: events.length,
-      reportMatches: scoredParts(report as unknown as Record<string, unknown>) === scoredParts(bundle.report),
+      reportMatches: scoredParts(expected as unknown as Record<string, unknown>) === scoredParts(bundle.report),
     },
     session,
     report,

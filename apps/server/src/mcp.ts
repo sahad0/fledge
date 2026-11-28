@@ -71,7 +71,7 @@ function buildServer(service: FledgeService, version: string): McpServer {
     "fledge_get_report",
     {
       description:
-        "Read a session's scored report: overall score and band, skill scores with evidence, metrics, key moments, and whether the hash chain verifies. A null score means the log gave nothing to measure it by.",
+        "Read a session's scored report: overall score and band, skill scores with evidence, metrics, key moments, and whether the hash chain verifies. A null score means the log gave nothing to measure it by, or that the log failed verification: then every score is null and chain.reason names the first altered event.",
       inputSchema: z.object({ sessionId: SessionId }),
       annotations: readOnly,
     },

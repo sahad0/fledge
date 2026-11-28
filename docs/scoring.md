@@ -198,7 +198,8 @@ overall score 83 (6240 / 75), good.
   all of them. Searches are counted here but not scored.
 - **Log check**: whether every event's hash still matches. When it fails, the report page shows
   no score, band, finding or skills table, and marks the timeline as unverified from the turn
-  that holds the altered event; the scores are still computed but not shown. See
+  that holds the altered event. The scores are absent from the data too: the report, an exported
+  file, a file opened for checking and the MCP tools all carry no score for an altered log. See
   [privacy](privacy.md#how-the-log-is-protected) for what that does and does not prove.
 
 ## What is not measured

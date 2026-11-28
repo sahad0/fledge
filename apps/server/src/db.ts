@@ -80,6 +80,8 @@ export function openDatabase(file: string): DatabaseSync {
   db.exec("PRAGMA journal_mode = WAL;");
   db.exec("PRAGMA busy_timeout = 5000;");
   db.exec("PRAGMA foreign_keys = ON;");
+  // Deleted rows are overwritten with zeros, not left in free pages; deletion must be real.
+  db.exec("PRAGMA secure_delete = ON;");
   db.exec(SCHEMA);
   // Recreated on every open, so databases from before whole-session deletion get the new rule.
   db.exec(`

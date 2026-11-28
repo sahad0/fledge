@@ -65,7 +65,7 @@ function folderProblem(path: string): InspectWorkspaceResponse["problem"] {
 /** The mock's report: the shared scoring code plus the fields the server fills in. */
 function reportFor(detail: SessionDetail, events: ReadonlyArray<FledgeEvent>, notes: ReadonlyArray<CandidateNote>): Report {
   const scored = scoreSession(detail, events);
-  return { ...scored, chain: { checked: events.length, firstBrokenSeq: null }, notes: [...notes], generatedAt: new Date().toISOString() };
+  return { ...scored, chain: { checked: events.length, firstBrokenSeq: null, reason: null }, notes: [...notes], generatedAt: new Date().toISOString() };
 }
 
 /** Compares what the server's `reportMatches` compares, minus the timestamp and notes. */
@@ -365,8 +365,19 @@ export function createMockClient(): FledgeClient {
       await wait(500);
       if (!isBundle(bundle)) fail("invalid_bundle", "Not a Fledge bundle.");
       const valid = bundle as ReportBundle;
-      const chain = checkMockChain(valid.events, valid.headHash);
-      const fresh = { ...reportFor(valid.session, valid.events, valid.notes), chain };
+      const checked = checkMockChain(valid.events, valid.headHash);
+      const broken = checked.firstBrokenSeq !== null;
+      const chain = {
+        ...checked,
+        reason: broken
+          ? `Event ${checked.firstBrokenSeq} was changed, removed or reordered after it was recorded, so the log cannot be trusted and this report gives no score.`
+          : null,
+      };
+      const computed = reportFor(valid.session, valid.events, valid.notes);
+      // Like the server, a broken log carries no score in its data.
+      const fresh: Report = broken
+        ? { ...computed, chain, overallScore: null, band: null, skills: computed.skills.map((skill) => ({ ...skill, score: null })) }
+        : { ...computed, chain };
       return {
         verified: { chainOk: chain.firstBrokenSeq === null, firstBrokenSeq: chain.firstBrokenSeq, checked: chain.checked, reportMatches: sameReport(fresh, valid.report) },
         session: valid.session,

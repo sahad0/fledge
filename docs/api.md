@@ -182,7 +182,14 @@ event, null for the whole session. `text` is trimmed, 1 to 2,000 characters.
   bundled events with its own scoring code and returns that report (with the bundled notes);
   `reportMatches` compares it with the bundled report on scoring version, overall score, band,
   evidence, skills, metrics, key moments and tool use. A bundle from another scoring version never
-  matches; `bundledScoringVersion` says which version made it. Errors: 400 `invalid_bundle` (not
+  matches; `bundledScoringVersion` says which version made it. The returned report withholds all
+  scores when the chain is broken (see Report). `reportMatches` then still answers "do the
+  bundled report's numbers follow from the bundled events": it compares the bundled report with
+  the scores this copy computes from those events, ignoring the chain, unless the bundled report
+  itself already records a broken chain, in which case it is compared with the score-withheld
+  report. So a bundle whose events were edited but whose report was left alone shows
+  `chainOk: false, reportMatches: false`, and one where both were edited consistently shows
+  `chainOk: false, reportMatches: true`. Errors: 400 `invalid_bundle` (not
   JSON or not a bundle; `details` holds zod issues), 413 `payload_too_large` over 20 MB.
   A verified chain shows the log was not edited after it was written; it cannot show the log was
   not fabricated, since it is recorded on the candidate's machine (`selfRecorded`).
@@ -333,9 +340,22 @@ have no `terminalId`.
 display order, each `{ key, label, score | null, weight, evidence[] }`), `metrics` (`{ key, label,
 value, unit: "count" | "percent" | "seconds" | "boolean", detail }`), `keyMoments` (`{ seq, ts,
 kind: "strength" | "concern" | "neutral", title, detail }`, link them to events by `seq`),
-`toolUse` (`{ label, share }`), `chain` (`{ checked, firstBrokenSeq }`), `selfRecorded: true`
-and `generatedAt`. A null score means the session gave nothing to measure it by; the overall
-score needs at least two measured skills. `code_quality` is always null for now.
+`toolUse` (`{ label, share }`), `chain` (`{ checked, firstBrokenSeq, reason }`), `selfRecorded:
+true` and `generatedAt`. A null score means the session gave nothing to measure it by, or its log
+failed verification (below); the overall score needs at least two measured skills.
+`code_quality` is always null for now.
+
+**Broken log.** When re-hashing the log finds an altered, missing or reordered event
+(`chain.firstBrokenSeq` is not null), the report carries no score anywhere: `overallScore`,
+`band` and every skill's `score` are null, and `chain.reason` names the first altered event in
+plain words, for example "Event 12 was changed, removed or reordered after it was recorded, so
+the log cannot be trusted and this report gives no score." `chain.reason` is null when the chain
+holds. This applies to `GET /api/sessions/:id/report`, the report in an exported bundle, the
+report `POST /api/bundles/inspect` returns, and the MCP `fledge_get_report` tool. Skill evidence,
+metrics, key moments, tool use and `evidence` are still computed from the log as it stands, to
+help find what changed; they describe an untrusted log. Tell a broken log apart from too little
+evidence by `chain.firstBrokenSeq` (or `chain.reason`), not by `evidence.sufficient`, which only
+reflects the minimum evidence rule.
 
 **Minimum evidence.** A session too thin to judge gets no overall score: `evidence.sufficient` is
 false and `overallScore` and `band` are null, while skills, metrics and key moments are still

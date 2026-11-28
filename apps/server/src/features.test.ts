@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 
-import type { InspectBundleResponse, ReportBundle, SessionDetail } from "@fledge/core";
+import { scoreSession, type InspectBundleResponse, type ReportBundle, type SessionDetail } from "@fledge/core";
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startServer } from "./app.ts";
@@ -212,7 +213,7 @@ describe("candidate notes and report bundles", () => {
       const { status, json } = (await other.api("POST", "/api/bundles/inspect", bundle)) as { status: number; json: InspectBundleResponse };
       expect(status).toBe(200);
       expect(json.verified).toEqual({ chainOk: true, firstBrokenSeq: null, checked: bundle.events.length, reportMatches: true });
-      expect(json.report.chain).toEqual({ checked: bundle.events.length, firstBrokenSeq: null });
+      expect(json.report.chain).toEqual({ checked: bundle.events.length, firstBrokenSeq: null, reason: null });
       expect(json.report.overallScore).toBe(bundle.report.overallScore);
       expect(json.notes).toEqual(bundle.notes);
       expect(json.bundledScoringVersion).toBe("0.3.0");
@@ -229,7 +230,29 @@ describe("candidate notes and report bundles", () => {
 
     const edited = copy();
     edited.events[2].data.text = "A much better prompt, written afterwards.";
-    expect(await inspect(edited)).toMatchObject({ chainOk: false, firstBrokenSeq: 2 });
+    const editedResult = (await t.api("POST", "/api/bundles/inspect", edited)).json as InspectBundleResponse;
+    // The change does not touch anything scored, so the bundled numbers still follow from the events.
+    expect(editedResult.verified).toMatchObject({ chainOk: false, firstBrokenSeq: 2, reportMatches: true });
+    // But a broken log gets no score anywhere in the returned report.
+    expect(bundle.report.skills.some((skill) => skill.score !== null)).toBe(true);
+    expect(editedResult.report).toMatchObject({ overallScore: null, band: null });
+    expect(editedResult.report.skills.every((skill) => skill.score === null)).toBe(true);
+    expect(editedResult.report.chain).toEqual({
+      checked: bundle.events.length,
+      firstBrokenSeq: 2,
+      reason: "Event 2 was changed, removed or reordered after it was recorded, so the log cannot be trusted and this report gives no score.",
+    });
+
+    // A prompt rewritten to look better, with the report left as exported: the numbers no longer follow.
+    const rewritten = copy();
+    const prompt = rewritten.events.find((event: any) => event.type === "prompt.submitted");
+    prompt.data.text = "Read src/cart.js and its tests first, plan the change, write a failing test for SAVE10, then fix total() without changing its API and run npm test.";
+    prompt.data.chars = prompt.data.text.length;
+    expect(await inspect(rewritten)).toMatchObject({ chainOk: false, firstBrokenSeq: prompt.seq, reportMatches: false });
+    // The report rewritten to match too: consistent, but the chain still gives it away.
+    const rescored = scoreSession(rewritten.session, rewritten.events);
+    Object.assign(rewritten.report, { skills: rescored.skills, metrics: rescored.metrics, keyMoments: rescored.keyMoments, toolUse: rescored.toolUse, evidence: rescored.evidence, overallScore: rescored.overallScore, band: rescored.band });
+    expect(await inspect(rewritten)).toMatchObject({ chainOk: false, firstBrokenSeq: prompt.seq, reportMatches: true });
 
     const dropped = copy();
     dropped.events.splice(1, 1);
@@ -244,6 +267,29 @@ describe("candidate notes and report bundles", () => {
     doctored.report.overallScore = 97;
     doctored.report.band = "strong";
     expect(await inspect(doctored)).toMatchObject({ chainOk: true, reportMatches: false });
+  });
+
+  it("gives no score for a stored session whose log was altered in the database", async () => {
+    const db = new DatabaseSync(join(t.dir, "home", "fledge.sqlite"));
+    try {
+      // Only a test, or someone with the file, can do this: the trigger forbids it otherwise.
+      db.exec("DROP TRIGGER events_reject_update");
+      db.prepare("UPDATE events SET data = json_set(data, '$.text', 'edited later') WHERE session = ? AND type = 'prompt.submitted'").run(session.id);
+    } finally {
+      db.close();
+    }
+    const seq = bundle.events.find((event) => event.type === "prompt.submitted")!.seq;
+    const { json: report } = await t.api("GET", `/api/sessions/${session.id}/report`);
+    expect(report).toMatchObject({ overallScore: null, band: null, chain: { firstBrokenSeq: seq, reason: expect.stringContaining(`Event ${seq} `) } });
+    expect(report.skills.every((skill: any) => skill.score === null)).toBe(true);
+    const exported = (await t.api("GET", `/api/sessions/${session.id}/bundle`)).json as ReportBundle;
+    expect(exported.report).toMatchObject({ overallScore: null, chain: { firstBrokenSeq: seq } });
+    // The exporter already withheld the scores, so the bundled report still matches its events.
+    expect((await t.api("POST", "/api/bundles/inspect", exported)).json.verified).toMatchObject({
+      chainOk: false,
+      firstBrokenSeq: seq,
+      reportMatches: true,
+    });
   });
 
   it("rejects what is not a bundle, and bundles over 20 MB", async () => {

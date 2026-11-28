@@ -183,6 +183,21 @@ export class Store extends EventEmitter<{ event: [FledgeEvent] }> {
         this.#db.prepare("DELETE FROM deleting_sessions WHERE session = ?").run(id);
       }
     });
+    this.#purge();
+  }
+
+  /**
+   * Removes deleted bytes from the files on disk. secure_delete zeroes freed space from now on;
+   * VACUUM rewrites the file, so pages freed before secure_delete was on cannot keep old content
+   * either; the truncating checkpoint then empties the write-ahead log, which still holds earlier
+   * versions of the pages. VACUUM costs one rewrite of the database, small once ended sessions
+   * have dropped their file copies, so it runs after every deletion.
+   */
+  #purge(): void {
+    this.#db.exec("VACUUM");
+    const result = this.#db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get() as { busy: number } | undefined;
+    // Another connection reading the database can hold the log open; it truncates on its next checkpoint.
+    if (result !== undefined && result.busy !== 0) console.warn("Fledge: the write-ahead log is in use; it will be emptied later.");
   }
 
   allSessionIds(): string[] {

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -94,6 +94,60 @@ describe("deleting sessions", () => {
     expect(existsSync(join(practice, "fledge.task.json"))).toBe(true);
     expect(existsSync(join(recording.workspace, "src", "cart.js"))).toBe(true);
   });
+});
+
+describe("deleted data leaves the database files", () => {
+  const databaseBytes = (home: string) =>
+    ["fledge.sqlite", "fledge.sqlite-wal", "fledge.sqlite-shm", "fledge.sqlite-journal"]
+      .map((name) => join(home, name))
+      .filter((file) => existsSync(file))
+      .map((file) => readFileSync(file).toString("latin1"))
+      .join("\n");
+
+  for (const how of ["one session", "everything"] as const) {
+    it(`deleting ${how} removes its bytes from the database and its write-ahead log`, async () => {
+      const t = await startTestServer();
+      const home = join(t.dir, "home");
+      const marker = `fledge-marker-${Math.random().toString(36).slice(2)}-${how.replace(" ", "-")}`;
+      let closed = false;
+      try {
+        const { session, workspace } = await newSession(t, "w");
+        // The marker in a prompt, a note, a hand edit's diff and the stored file copies.
+        await hookTo(t, session.id)(userPromptSubmit(workspace, `Please handle ${marker} carefully.`, "p-marker"));
+        await t.api("POST", `/api/sessions/${session.id}/notes`, { text: `My note on ${marker}` });
+        await t.api("PUT", `/api/sessions/${session.id}/files/content`, { path: "src/marker.js", content: `// ${marker}\n` });
+        const other = how === "one session" ? await newSession(t, "keep") : null;
+        await t.api("POST", `/api/sessions/${session.id}/end`);
+        expect(databaseBytes(home).includes(marker), "marker written before deletion").toBe(true);
+
+        const deleted =
+          how === "one session"
+            ? await t.api("DELETE", `/api/sessions/${session.id}`)
+            : await t.api("DELETE", "/api/sessions", { confirm: DELETE_ALL_CONFIRMATION });
+        expect(deleted.status).toBe(200);
+        await t.server.close();
+        closed = true;
+
+        const bytes = databaseBytes(home);
+        expect(bytes.length).toBeGreaterThan(0);
+        expect(bytes.includes(marker), "marker left in the database files").toBe(false);
+        // UTF-16 too, in case anything stored text that way.
+        expect(bytes.includes(Buffer.from(marker, "utf16le").toString("latin1")), "UTF-16 marker left").toBe(false);
+
+        const db = new DatabaseSync(join(home, "fledge.sqlite"));
+        try {
+          expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
+          const left = (db.prepare("SELECT id FROM sessions").all() as Array<{ id: string }>).map((row) => row.id);
+          expect(left).toEqual(other === null ? [] : [other.session.id]);
+        } finally {
+          db.close();
+        }
+      } finally {
+        if (!closed) await t.server.close();
+        rmSync(t.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      }
+    });
+  }
 });
 
 describe("secrets and paths in the log", () => {

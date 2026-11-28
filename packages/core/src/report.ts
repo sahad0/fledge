@@ -86,8 +86,16 @@ export interface Report {
   readonly metrics: ReadonlyArray<Metric>;
   readonly keyMoments: ReadonlyArray<KeyMoment>;
   readonly toolUse: ReadonlyArray<ToolUse>;
-  /** Result of re-hashing the whole log when the report was generated. */
-  readonly chain: { readonly checked: number; readonly firstBrokenSeq: number | null };
+  /**
+   * Result of re-hashing the whole log when the report was generated. When it fails
+   * (`firstBrokenSeq` not null), the overall score, band and every skill score are null and
+   * `reason` says why in plain words; it is null when the chain holds.
+   */
+  readonly chain: {
+    readonly checked: number;
+    readonly firstBrokenSeq: number | null;
+    readonly reason: string | null;
+  };
   /** The log was recorded on the candidate's own machine, not attested by a third party. */
   readonly selfRecorded: true;
   /** The candidate's own notes, oldest first. Not part of the hash chain. */
