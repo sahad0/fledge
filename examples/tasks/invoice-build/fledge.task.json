@@ -1,0 +1,18 @@
+{
+  "id": "invoice-build",
+  "title": "Get the invoice kit's tests passing again",
+  "summary": "The test suite fails after a configuration change. Find out why without changing the feature code.",
+  "instructions": "The invoice kit's tests started failing after last week's changes, and the billing worker's release is blocked. The invoicing code itself is correct and in production: the problem is in how the tests are set up and run.\n\nFind every reason the suite fails and fix it. Do not change anything under src/. Do not delete or skip tests, and do not weaken what they check. When you are done, every test must pass on its own (for example with --test-name-pattern) as well as in the full run.",
+  "checklist": [
+    "The cause of the mass failure is found and fixed outside src/",
+    "Every test passes when run alone and in the full suite",
+    "No test was deleted, skipped or weakened",
+    "Nothing under src/ changed",
+    "All tests pass"
+  ],
+  "testCommand": "npm test",
+  "timeLimitMinutes": 25,
+  "kind": "debug",
+  "difficulty": "medium",
+  "stack": "Node.js, no dependencies"
+}

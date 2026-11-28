@@ -1,0 +1,18 @@
+{
+  "id": "stock-report-paging",
+  "title": "Fix the stock movement report paging",
+  "summary": "The warehouse report skips the oldest stock movements and miscounts its pages.",
+  "instructions": "Warehouse staff report that the stock movement report is wrong. Page 1 does not start at the oldest movement, and the \"Page X of Y\" line is sometimes one page off. Accounts say the CSV export looks fine and must stay that way.\n\nFind the cause and fix it. Pages are numbered from 1, as the README says. Keep the exported functions and their parameters the same. You may change any code you need to, and you may add tests.",
+  "checklist": [
+    "Page 1 of the report starts at the oldest movement",
+    "Page counts are right whether or not the ledger divides evenly into pages",
+    "Page 0 and negative pages are rejected with a RangeError",
+    "The CSV export still contains every movement exactly once",
+    "All tests pass"
+  ],
+  "testCommand": "npm test",
+  "timeLimitMinutes": 30,
+  "kind": "bugfix",
+  "difficulty": "medium",
+  "stack": "Node.js, no dependencies"
+}

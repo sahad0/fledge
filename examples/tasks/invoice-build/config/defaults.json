@@ -1,0 +1,7 @@
+{
+  "locale": "en-GB",
+  "currency": "GBP",
+  "taxRate": 0.2,
+  "dueDays": 14,
+  "numberPrefix": "INV-"
+}

@@ -1,0 +1,6 @@
+{
+  "locale": "en_US",
+  "currency": "USD",
+  "taxRate": 0.08,
+  "dueDays": 30
+}

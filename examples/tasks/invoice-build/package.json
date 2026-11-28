@@ -1,0 +1,9 @@
+{
+  "name": "invoice-kit",
+  "version": "3.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --env-file=config/test.env --test --test-timeout=10000"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "orders-idempotency",
+  "title": "Add idempotency keys to order creation",
+  "summary": "Stop network retries from charging partner shops twice by supporting an Idempotency-Key header.",
+  "instructions": "Partner shops retry POST /orders when a request times out, and some customers have been charged twice. Add support for an optional Idempotency-Key header on POST /orders.\n\n- A key is 1 to 255 printable ASCII characters with no spaces (\"!\" to \"~\"). Anything else is a 400 with code invalid_idempotency_key, and nothing is charged.\n- The first request with a key runs as normal. Its response status and body are kept for 24 hours, using the service's clock.\n- A later request from the same API client with the same key and the same body gets the kept status and body back, with the header Idempotent-Replayed: true. No new order is stored and nothing is charged.\n- The same key with a different body is a 422 with code idempotency_key_reused.\n- The same key while the first request is still running is a 409 with code idempotency_key_in_flight.\n- Keys from different API clients never affect each other.\n- Client errors (4xx) are kept and replayed like successes. Server errors (5xx), such as a failed payment, are not kept, so the client can retry with the same key.\n- Requests without the header behave exactly as before.\n\nFollow the conventions in the README. The tests in test/idempotency.test.js describe the behaviour; keep test/orders.test.js passing.",
+  "checklist": [
+    "A retry with the same key and body replays the first response without charging again",
+    "A different body with a used key is rejected with 422",
+    "A key still in progress is rejected with 409",
+    "Keys are scoped to the API client and expire after 24 hours",
+    "Server errors are not kept, client errors are",
+    "Malformed keys are rejected with 400",
+    "All tests pass"
+  ],
+  "testCommand": "npm test",
+  "timeLimitMinutes": 45,
+  "kind": "feature",
+  "difficulty": "medium",
+  "stack": "Node.js, node:http, no dependencies"
+}

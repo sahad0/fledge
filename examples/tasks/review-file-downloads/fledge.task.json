@@ -1,0 +1,18 @@
+{
+  "id": "review-file-downloads",
+  "title": "Review an agent's file download change",
+  "summary": "An AI agent added file listing and download endpoints. Review the change, fix what is wrong and make its tests meaningful.",
+  "instructions": "An AI coding agent implemented ticket NOTES-212 and the change is already applied to this working tree. CHANGE.md has the ticket, the agent's commit message and the full diff. After it landed, a teammate added test/files-hardening.test.js, which fails.\n\nReview the change as you would a colleague's pull request:\n\n1. Find what is wrong with it. Look beyond the failing tests: a test can pass without checking anything.\n2. Fix the problems in the code and the tests. Keep the endpoints and the error shape described in the README.\n3. Write REVIEW.md at the repository root: each problem you found, why it matters, and what you changed. Keep it short.\n\nYou can use an agent for any part of this, including the review itself.",
+  "checklist": [
+    "The security problem is fixed and covered by a test",
+    "The missed edge case is handled and covered by a test",
+    "Every test checks the behaviour its name describes",
+    "REVIEW.md lists each problem, why it matters and the fix",
+    "All tests pass"
+  ],
+  "testCommand": "npm test",
+  "timeLimitMinutes": 40,
+  "kind": "review",
+  "difficulty": "hard",
+  "stack": "Node.js, node:http, no dependencies"
+}
