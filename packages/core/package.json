@@ -1,0 +1,16 @@
+{
+  "name": "@fledge/core",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": "Fledge contributors",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node.ts"
+  },
+  "dependencies": {
+    "diff": "^9.0.0",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,64 @@
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+
+import { DEFAULT_PORT } from "@fledge/core";
+
+export interface ServerConfig {
+  /** Holds fledge.sqlite and per-session hook settings. */
+  readonly home: string;
+  /** 0 picks a free port (tests). */
+  readonly port: number;
+  /** Origin the printed UI link points at; the server's own origin when unset. */
+  readonly uiOrigin: string | null;
+  /** Browser origins allowed besides the server's own, such as the Vite dev server. */
+  readonly extraOrigins: ReadonlyArray<string>;
+  /** Fixed MCP token so outside clients keep working across restarts; random when unset. */
+  readonly mcpToken: string | null;
+  /** Built web UI to serve at `/`, when present. */
+  readonly webDist: string | null;
+  readonly version: string;
+}
+
+const DEV_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"];
+
+function argValue(argv: ReadonlyArray<string>, name: string): string | undefined {
+  const index = argv.indexOf(name);
+  return index >= 0 ? argv[index + 1] : undefined;
+}
+
+export function configFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  argv: ReadonlyArray<string> = process.argv.slice(2),
+): ServerConfig {
+  const port = Number(argValue(argv, "--port") ?? env.FLEDGE_PORT ?? DEFAULT_PORT);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error(`Invalid port: ${String(port)}`);
+  }
+  const uiOrigin = argValue(argv, "--ui-origin") ?? env.FLEDGE_UI_ORIGIN ?? null;
+  const extra = (env.FLEDGE_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+  return {
+    home: resolve(env.FLEDGE_HOME ?? join(homedir(), ".fledge")),
+    port,
+    uiOrigin,
+    extraOrigins: [...DEV_ORIGINS, ...extra, ...(uiOrigin === null ? [] : [uiOrigin])],
+    mcpToken: env.FLEDGE_MCP_TOKEN?.trim() || null,
+    webDist: resolve(import.meta.dirname, "../../web/dist"),
+    version: "0.0.0",
+  };
+}
+
+/**
+ * The environment for every process Fledge starts (terminals, tests, git, version probes). It
+ * drops FLEDGE_* variables so an assessed agent can never read a UI or MCP token from its env.
+ */
+export function childEnv(extra: Record<string, string> = {}): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined || key.toUpperCase().startsWith("FLEDGE_")) continue;
+    env[key] = value;
+  }
+  return { ...env, ...extra };
+}

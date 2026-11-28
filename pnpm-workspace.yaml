@@ -1,0 +1,11 @@
+packages:
+  - packages/*
+  - apps/*
+
+# pnpm blocks dependency install scripts by default; these need a native build or prebuilt binary.
+allowBuilds:
+  node-pty: true
+
+minimumReleaseAgeExclude:
+  - lucide-react@1.83.0
+  - ws@8.23.1

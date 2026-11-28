@@ -1,0 +1,15 @@
+import type * as Core from "@fledge/core";
+
+// Runtime values from the contract, copied so the UI bundle does not pull in @fledge/core's zod
+// schemas. The type annotations fail to compile if api.ts changes these strings.
+
+const WS_PROTOCOL: typeof Core.WS_PROTOCOL = "fledge.v1";
+const WS_TOKEN_PROTOCOL_PREFIX: typeof Core.WS_TOKEN_PROTOCOL_PREFIX = "fledge.token.";
+
+/** Browsers cannot set headers on a WebSocket, so the token rides in a second subprotocol. */
+export const wsProtocols = (token: string): string[] => [WS_PROTOCOL, `${WS_TOKEN_PROTOCOL_PREFIX}${token}`];
+
+const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g;
+
+/** Terminal colour and cursor codes removed, for showing captured output as plain text. */
+export const stripAnsi = (text: string): string => text.replace(ANSI, "");

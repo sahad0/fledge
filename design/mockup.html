@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fledge mockup</title>
+<style>
+  :root {
+    --paper: #f6f4ee; --surface: #ffffff; --ink: #1b1f1a; --muted: #6a7167; --line: #e3e0d5;
+    --accent: #1f7a4d; --accent-soft: #e2f0e7; --warn: #a86a12; --warn-soft: #faefd8;
+    --fail: #b23c2a; --fail-soft: #f7e3de; --term: #141a17; --term-ink: #d7e0d9; --term-muted: #7f8d84;
+    --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  .screen { width: 1280px; height: 800px; display: flex; flex-direction: column; overflow: hidden; }
+  #report { display: none; }
+  #report:target { display: flex; }
+  #report:target ~ #workspace { display: none; }
+
+  /* top bar */
+  .bar { height: 54px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 18px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; letter-spacing: -0.02em; }
+  .mark { width: 26px; height: 26px; border-radius: 8px; background: var(--accent); display: grid; place-items: center; }
+  .sep { width: 1px; height: 22px; background: var(--line); }
+  .title { font-weight: 600; }
+  .sub { color: var(--muted); font-size: 12.5px; }
+  .grow { flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+  .pill.rec { background: var(--accent-soft); color: var(--accent); }
+  .pill.time { background: var(--paper); color: var(--ink); border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .btn { padding: 7px 14px; border-radius: 9px; font-weight: 600; font-size: 13px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* workspace */
+  .work { flex: 1; display: grid; grid-template-columns: 290px 1fr 430px; gap: 12px; padding: 12px; min-height: 0; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+  .card h3 { margin: 0; padding: 11px 14px; font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .brief { padding: 12px 14px; }
+  .brief p { margin: 0 0 10px; }
+  .check { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; font-size: 13px; }
+  .box { width: 15px; height: 15px; margin-top: 2px; border: 1.5px solid var(--line); border-radius: 4px; flex: none; }
+  .box.on { background: var(--accent); border-color: var(--accent); }
+  .tree { padding: 8px 6px; font: 13px var(--mono); }
+  .tree div { padding: 3px 8px; border-radius: 6px; display: flex; justify-content: space-between; }
+  .tree .sel { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .tree .dir { color: var(--muted); }
+  .tag { font: 600 10.5px "Segoe UI", sans-serif; padding: 1px 6px; border-radius: 5px; }
+  .tag.m { background: var(--warn-soft); color: var(--warn); }
+  .tag.a { background: var(--accent-soft); color: var(--accent); }
+
+  .tabs { display: flex; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid var(--line); background: var(--paper); }
+  .tab { padding: 7px 12px; font-size: 13px; border-radius: 8px 8px 0 0; color: var(--muted); }
+  .tab.on { background: var(--surface); color: var(--ink); font-weight: 600; border: 1px solid var(--line); border-bottom-color: var(--surface); margin-bottom: -1px; }
+  .code { flex: 1; font: 12.5px/1.65 var(--mono); padding: 10px 0; overflow: hidden; }
+  .ln { display: grid; grid-template-columns: 44px 1fr; }
+  .ln span:first-child { color: #b3b6ab; text-align: right; padding-right: 12px; user-select: none; }
+  .ln.add { background: var(--accent-soft); }
+  .ln.del { background: var(--fail-soft); text-decoration: line-through; color: var(--muted); }
+  .kw { color: #7a3e9d; } .fn { color: #1f5f9c; } .st { color: #8a5a00; } .cm { color: #8a8f85; }
+  .who { margin: 0 10px 10px; padding: 7px 10px; border-radius: 8px; background: var(--paper); font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+
+  .launch { display: flex; gap: 6px; padding: 9px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .chip { padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); font-size: 12.5px; font-weight: 600; }
+  .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .term { flex: 1; background: var(--term); color: var(--term-ink); font: 12.5px/1.6 var(--mono); padding: 12px 14px; overflow: hidden; }
+  .term .q { color: #9ad3b0; } .term .d { color: var(--term-muted); } .term .ok { color: #7fd6a0; } .term .w { color: #e6c07b; }
+  .foot { height: 34px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 18px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line); background: var(--surface); }
+
+  /* report */
+  .rep { flex: 1; display: grid; grid-template-columns: 380px 1fr; gap: 14px; padding: 16px 18px; min-height: 0; }
+  .score { padding: 20px; text-align: center; }
+  .ring { width: 150px; height: 150px; margin: 6px auto 12px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--accent) 0 78%, var(--line) 78% 100%); }
+  .ring div { width: 122px; height: 122px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; }
+  .ring b { font-size: 46px; letter-spacing: -0.03em; line-height: 1; }
+  .ring small { display: block; color: var(--muted); font-size: 12px; }
+  .band { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 13px; }
+  .skills { padding: 6px 16px 14px; }
+  .skill { margin: 11px 0; }
+  .skill .row { display: flex; justify-content: space-between; font-size: 13px; }
+  .skill .row b { font-variant-numeric: tabular-nums; }
+  .track { height: 6px; border-radius: 3px; background: var(--line); margin: 5px 0 3px; overflow: hidden; }
+  .track i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+  .track i.warn { background: var(--warn); }
+  .track.none { background: none; border: 1px dashed var(--line); }
+  .ev { font-size: 12px; color: var(--muted); }
+  .moments { padding: 6px 14px 12px; }
+  .mo { display: grid; grid-template-columns: 58px 1fr; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .mo:last-child { border: 0; }
+  .mo time { font: 12px var(--mono); color: var(--muted); padding-top: 2px; }
+  .mo b { font-size: 13.5px; }
+  .mo p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+  .flag { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; }
+  .flag.good { background: var(--accent); } .flag.bad { background: var(--warn); }
+  .tl { font-size: 13px; }
+  .tl div { display: grid; grid-template-columns: 58px 92px 1fr; gap: 10px; padding: 7px 14px; border-bottom: 1px solid var(--line); }
+  .tl time { font: 12px var(--mono); color: var(--muted); }
+  .tl em { font-style: normal; font-weight: 600; font-size: 12px; color: var(--muted); }
+  .note { position: absolute; right: 14px; bottom: 8px; font-size: 11px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- REPORT -->
+<section class="screen" id="report" style="position:relative">
+  <div class="bar">
+    <div class="logo"><div class="mark"><svg width="15" height="15" viewBox="0 0 16 16"><path d="M3 13c0-6 4-10 10-10-1 6-4 9-8 9.5L3 13z" fill="#fff"/></svg></div>fledge</div>
+    <div class="sep"></div>
+    <div><div class="title">Add a refund endpoint</div><div class="sub">Sessions / Nov 28, 2026 · 52 min · Claude Code</div></div>
+    <div class="grow"></div>
+    <span class="pill time">Log verified · 214 events</span>
+    <span class="pill rec" style="background:var(--paper);color:var(--muted);border:1px solid var(--line)">Self-recorded</span>
+    <button class="btn">Share report</button>
+  </div>
+  <div class="rep">
+    <div class="col">
+      <div class="card score">
+        <div class="ring"><div><span><b>78</b><small>out of 100</small></span></div></div>
+        <span class="band">Good</span>
+        <div class="sub" style="margin-top:10px">Weighted across 5 of 6 skills</div>
+      </div>
+      <div class="card" style="flex:1">
+        <h3>Skills</h3>
+        <div class="skills">
+          <div class="skill"><div class="row"><span>Verification</span><b>70</b></div><div class="track"><i style="width:70%"></i></div><div class="ev">Ran tests after 4 of 6 agent changes</div></div>
+          <div class="skill"><div class="row"><span>Problem solving</span><b>85</b></div><div class="track"><i style="width:85%"></i></div><div class="ev">Explored the code for 6 min before the first change</div></div>
+          <div class="skill"><div class="row"><span>AI steering</span><b>82</b></div><div class="track"><i style="width:82%"></i></div><div class="ev">Specific prompts with file references</div></div>
+          <div class="skill"><div class="row"><span>Debugging and recovery</span><b>58</b></div><div class="track"><i class="warn" style="width:58%"></i></div><div class="ev">1 of 2 failures fixed before moving on</div></div>
+          <div class="skill"><div class="row"><span>Outcome</span><b>72</b></div><div class="track"><i style="width:72%"></i></div><div class="ev">4 of 5 tests passing, work committed</div></div>
+          <div class="skill"><div class="row"><span>Code quality</span><span class="sub">Not measured</span></div><div class="track none"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h3>Key moments</h3>
+        <div class="moments">
+          <div class="mo"><time>12:40</time><div><b><span class="flag good"></span>Caught the agent using the wrong currency field</b><p>Read the diff, rejected the change and corrected the prompt.</p></div></div>
+          <div class="mo"><time>31:15</time><div><b><span class="flag bad"></span>Accepted 3 changes to payments.py without checking</b><p>No test run or review before the next prompt.</p></div></div>
+          <div class="mo"><time>48:02</time><div><b><span class="flag good"></span>Added an edge-case test by hand</b><p>Wrote a test for partial refunds that the agent had not covered.</p></div></div>
+        </div>
+      </div>
+      <div class="card" style="flex:1">
+        <h3>Timeline</h3>
+        <div class="tl">
+          <div><time>00:00</time><em>Session</em><span>Started on task "Add a refund endpoint"</span></div>
+          <div><time>01:12</time><em>Prompt</em><span>Explain how payments are stored and where refunds should hook in</span></div>
+          <div><time>06:48</time><em>Prompt</em><span>Add POST /refunds in api/refunds.py; reuse Payment.capture_id</span></div>
+          <div><time>07:20</time><em>Agent edit</em><span>api/refunds.py &nbsp;+41 −0</span></div>
+          <div><time>08:05</time><em>Tests</em><span style="color:var(--fail)">pytest · 3 passed, 2 failed</span></div>
+          <div><time>12:40</time><em>Prompt</em><span>The amount is in minor units; use amount_minor, not amount</span></div>
+          <div><time>13:02</time><em>Agent edit</em><span>api/refunds.py &nbsp;+6 −4</span></div>
+          <div><time>13:30</time><em>Tests</em><span style="color:var(--accent)">pytest · 5 passed, 0 failed</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="note">Design mockup with sample data</div>
+</section>
+
+<!-- WORKSPACE -->
+<section class="screen" id="workspace" style="position:relative">
+  <div class="bar">
+    <div class="logo"><div class="mark"><svg width="15" height="15" viewBox="0 0 16 16"><path d="M3 13c0-6 4-10 10-10-1 6-4 9-8 9.5L3 13z" fill="#fff"/></svg></div>fledge</div>
+    <div class="sep"></div>
+    <div><div class="title">Add a refund endpoint</div><div class="sub">payments-api · Python</div></div>
+    <div class="grow"></div>
+    <span class="pill rec"><span class="dot"></span>Recording · 37 events</span>
+    <span class="pill time">38:12 left</span>
+    <button class="btn">Run tests</button>
+    <button class="btn primary">Finish session</button>
+  </div>
+  <div class="work">
+    <div class="col">
+      <div class="card">
+        <h3>Task</h3>
+        <div class="brief">
+          <p>Add a <b>POST /refunds</b> endpoint to the payments API. A refund must reference a captured payment and cannot exceed what is left to refund.</p>
+          <div class="check"><span class="box on"></span>Refund a captured payment</div>
+          <div class="check"><span class="box on"></span>Reject refunds above the remaining amount</div>
+          <div class="check"><span class="box"></span>Only the payment's owner can refund</div>
+          <div class="check"><span class="box"></span>All tests pass</div>
+        </div>
+      </div>
+      <div class="card" style="flex:1">
+        <h3>Files</h3>
+        <div class="tree">
+          <div class="dir">api/</div>
+          <div>&nbsp;&nbsp;payments.py <span class="tag m">changed</span></div>
+          <div class="sel">&nbsp;&nbsp;refunds.py <span class="tag a">new</span></div>
+          <div>&nbsp;&nbsp;auth.py</div>
+          <div class="dir">models/</div>
+          <div>&nbsp;&nbsp;payment.py</div>
+          <div class="dir">tests/</div>
+          <div>&nbsp;&nbsp;test_payments.py</div>
+          <div>&nbsp;&nbsp;test_refunds.py <span class="tag a">new</span></div>
+          <div>README.md</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="tabs"><div class="tab on">refunds.py</div><div class="tab">test_refunds.py</div><div class="tab">Changes · 3 files</div></div>
+      <div class="code">
+        <div class="ln"><span>1</span><span><span class="kw">from</span> fastapi <span class="kw">import</span> APIRouter, HTTPException</span></div>
+        <div class="ln"><span>2</span><span><span class="kw">from</span> models.payment <span class="kw">import</span> Payment</span></div>
+        <div class="ln"><span>3</span><span></span></div>
+        <div class="ln"><span>4</span><span>router = APIRouter()</span></div>
+        <div class="ln"><span>5</span><span></span></div>
+        <div class="ln"><span>6</span><span>@router.post(<span class="st">"/refunds"</span>)</span></div>
+        <div class="ln"><span>7</span><span><span class="kw">def</span> <span class="fn">create_refund</span>(payment_id: str, amount_minor: int):</span></div>
+        <div class="ln"><span>8</span><span>&nbsp;&nbsp;&nbsp;&nbsp;payment = Payment.get(payment_id)</span></div>
+        <div class="ln"><span>9</span><span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="kw">if</span> payment <span class="kw">is None or not</span> payment.captured:</span></div>
+        <div class="ln"><span>10</span><span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="kw">raise</span> HTTPException(404, <span class="st">"No captured payment"</span>)</span></div>
+        <div class="ln del"><span>11</span><span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="kw">if</span> amount_minor &gt; payment.amount:</span></div>
+        <div class="ln add"><span>11</span><span>&nbsp;&nbsp;&nbsp;&nbsp;remaining = payment.amount_minor - payment.refunded_minor</span></div>
+        <div class="ln add"><span>12</span><span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="kw">if</span> amount_minor &gt; remaining:</span></div>
+        <div class="ln"><span>13</span><span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="kw">raise</span> HTTPException(422, <span class="st">"Refund exceeds remaining amount"</span>)</span></div>
+        <div class="ln"><span>14</span><span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="kw">return</span> payment.refund(amount_minor)</span></div>
+        <div class="ln"><span>15</span><span></span></div>
+        <div class="ln"><span>16</span><span><span class="cm"># TODO: only the payment's owner may refund</span></span></div>
+      </div>
+      <div class="who"><span>Lines 11 to 12 changed by Claude Code, 40 seconds ago</span><span>You can edit this file directly</span></div>
+    </div>
+
+    <div class="card">
+      <h3>Agents and terminal</h3>
+      <div class="launch"><span class="chip on">Claude Code</span><span class="chip">Codex</span><span class="chip">Gemini CLI</span><span class="chip">Plain shell</span><span class="chip">+ Add tool</span></div>
+      <div class="term">
+        <div class="q">&gt; The amount is in minor units. Use amount_minor and</div>
+        <div class="q">&nbsp;&nbsp;check against what is left to refund.</div>
+        <br>
+        <div>● I'll update the check in api/refunds.py to use</div>
+        <div>&nbsp;&nbsp;the remaining refundable amount.</div>
+        <br>
+        <div class="d">● Edit(api/refunds.py)</div>
+        <div class="d">&nbsp;&nbsp;⎿ Updated with 2 additions and 1 removal</div>
+        <br>
+        <div class="d">● Bash(pytest tests/test_refunds.py -q)</div>
+        <div class="ok">&nbsp;&nbsp;⎿ 5 passed in 0.42s</div>
+        <br>
+        <div>● The refund check now uses amount_minor. One item</div>
+        <div>&nbsp;&nbsp;is still open: the owner check.</div>
+        <br>
+        <div class="w">? Allow Claude to edit api/auth.py</div>
+        <div>&nbsp;&nbsp;❯ Yes &nbsp;&nbsp; No, tell Claude what to do</div>
+        <br>
+        <div class="q">&gt; ▍</div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span class="dot"></span>Prompts, agent actions, edits, commands and tests in this workspace are recorded. Nothing leaves this computer.</div>
+  <div class="note" style="bottom:42px">Design mockup with sample data</div>
+</section>
+
+</body>
+</html>

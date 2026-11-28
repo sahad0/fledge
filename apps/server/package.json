@@ -1,0 +1,28 @@
+{
+  "name": "@fledge/server",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": "Fledge contributors",
+  "type": "module",
+  "bin": {
+    "fledge-server": "./src/main.ts"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "dev": "node src/main.ts --ui-origin http://localhost:5173"
+  },
+  "dependencies": {
+    "@fledge/core": "workspace:*",
+    "@modelcontextprotocol/node": "^2.1.2",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "diff": "^9.0.0",
+    "node-pty": "^1.1.0",
+    "ws": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@types/ws": "^8.18.2"
+  }
+}

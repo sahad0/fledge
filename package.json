@@ -1,0 +1,25 @@
+{
+  "name": "fledge",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Local-only desktop app for agentic coding assessment.",
+  "license": "Apache-2.0",
+  "author": "Fledge contributors",
+  "type": "module",
+  "packageManager": "pnpm@12.14.0",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "dev:server": "pnpm --filter @fledge/server dev",
+    "dev:web": "pnpm --filter @fledge/web dev",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit && pnpm --filter @fledge/web typecheck",
+    "demo:task": "node scripts/create-demo-workspace.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

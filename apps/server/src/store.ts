@@ -1,0 +1,464 @@
+import { EventEmitter } from "node:events";
+import type { DatabaseSync } from "node:sqlite";
+
+import {
+  sanitizeData,
+  type EventData,
+  type EventInput,
+  type FledgeEvent,
+  type SessionDetail,
+  type SessionSummary,
+  type Task,
+  type UnhashedEvent,
+} from "@fledge/core";
+import { findChainBreak, hashEvent } from "@fledge/core/node";
+
+import { transaction } from "./db.ts";
+import { sessionEnded, sessionNotFound } from "./errors.ts";
+
+const DEFAULT_LIST_LIMIT = 50;
+const MAX_LIST_LIMIT = 500;
+const DEFAULT_EVENTS_LIMIT = 500;
+const MAX_EVENTS_LIMIT = 2_000;
+
+interface SessionRow {
+  id: string;
+  title: string;
+  workspace_root: string;
+  provider: string | null;
+  model: string | null;
+  created_at: string;
+  ended_at: string | null;
+  has_gap: number;
+  start_head: string | null;
+  head_sha: string | null;
+  task_json: string | null;
+  hook_token: string;
+  event_count: number;
+  last_seq: number | null;
+  first_activity_at: string | null;
+}
+
+interface EventRow {
+  session: string;
+  seq: number;
+  ts: string;
+  source: FledgeEvent["source"];
+  type: FledgeEvent["type"];
+  provider: string | null;
+  data: string;
+  prev: string | null;
+  hash: string;
+}
+
+export interface SnapshotEntry {
+  readonly hash: string;
+  readonly size: number;
+  /** Null when the file was too large to keep. */
+  readonly content: Uint8Array | null;
+}
+export type Snapshot = Map<string, SnapshotEntry>;
+export type SnapshotKind = "start" | "last";
+
+export interface NewSession {
+  readonly id: string;
+  readonly title: string;
+  readonly workspaceRoot: string;
+  readonly provider: string | null;
+  readonly model: string | null;
+  readonly createdAt: string;
+  readonly task: Task | null;
+  readonly startHead: string | null;
+  readonly hookToken: string;
+}
+
+const SESSION_COLUMNS = `
+  s.id, s.title, s.workspace_root, s.provider, s.model, s.created_at, s.ended_at, s.has_gap,
+  s.start_head, s.head_sha, s.task_json, s.hook_token,
+  (SELECT COUNT(*) FROM events e WHERE e.session = s.id) AS event_count,
+  (SELECT MAX(seq) FROM events e WHERE e.session = s.id) AS last_seq,
+  (SELECT ts FROM events e WHERE e.session = s.id AND e.type NOT IN ('session.start', 'session.end')
+    ORDER BY seq LIMIT 1) AS first_activity_at
+`;
+
+const clampLimit = (limit: number | undefined, fallback: number, max: number) =>
+  Math.min(Math.max(1, Math.floor(limit ?? fallback)), max);
+
+function toDetail(row: SessionRow): SessionDetail {
+  const task = row.task_json === null ? null : (JSON.parse(row.task_json) as Task);
+  return {
+    id: row.id,
+    title: row.title,
+    workspaceRoot: row.workspace_root,
+    provider: row.provider,
+    model: row.model,
+    createdAt: row.created_at,
+    firstActivityAt: row.first_activity_at,
+    endedAt: row.ended_at,
+    status: row.ended_at === null ? "recording" : "ended",
+    eventCount: row.event_count,
+    lastSeq: row.last_seq,
+    hasGap: row.has_gap !== 0,
+    startHeadSha: row.start_head,
+    taskId: task?.id ?? null,
+    taskTitle: task?.title ?? null,
+    task,
+  };
+}
+
+export function toSummary(detail: SessionDetail): SessionSummary {
+  const { task: _task, ...summary } = detail;
+  return summary;
+}
+
+function toEvent(row: EventRow): FledgeEvent {
+  return {
+    v: 1,
+    session: row.session,
+    seq: row.seq,
+    ts: row.ts,
+    source: row.source,
+    type: row.type,
+    provider: row.provider,
+    data: JSON.parse(row.data) as EventData,
+    prev: row.prev,
+    hash: row.hash,
+  };
+}
+
+/**
+ * The append-only, hash-chained event log and the bookkeeping beside it. Emits `event` with each
+ * appended event after its transaction commits.
+ */
+export class Store extends EventEmitter<{ event: [FledgeEvent] }> {
+  readonly #db: DatabaseSync;
+
+  constructor(db: DatabaseSync) {
+    super();
+    this.setMaxListeners(0);
+    this.#db = db;
+  }
+
+  close(): void {
+    this.#db.close();
+  }
+
+  /** Creates the session and its `session.start` event together. */
+  createSession(input: NewSession, startData: EventData): SessionDetail {
+    const event = transaction(this.#db, () => {
+      this.#db
+        .prepare(
+          `INSERT INTO sessions (id, title, workspace_root, provider, model, created_at, start_head,
+             head_sha, task_json, hook_token)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          input.id,
+          input.title,
+          input.workspaceRoot,
+          input.provider,
+          input.model,
+          input.createdAt,
+          input.startHead,
+          input.startHead,
+          input.task === null ? null : JSON.stringify(input.task),
+          input.hookToken,
+        );
+      return this.#appendInTransaction({
+        session: input.id,
+        ts: input.createdAt,
+        source: "recorder",
+        type: "session.start",
+        provider: input.provider,
+        data: startData,
+      });
+    });
+    this.emit("event", event);
+    return this.requireSession(input.id);
+  }
+
+  getSession(id: string): SessionDetail | null {
+    const row = this.#db
+      .prepare(`SELECT ${SESSION_COLUMNS} FROM sessions s WHERE s.id = ?`)
+      .get(id) as SessionRow | undefined;
+    return row === undefined ? null : toDetail(row);
+  }
+
+  requireSession(id: string): SessionDetail {
+    const session = this.getSession(id);
+    if (session === null) throw sessionNotFound(id);
+    return session;
+  }
+
+  listSessions(limit?: number): SessionSummary[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT ${SESSION_COLUMNS} FROM sessions s ORDER BY s.created_at DESC, s.id DESC LIMIT ?`,
+      )
+      .all(clampLimit(limit, DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT)) as unknown as SessionRow[];
+    return rows.map((row) => toSummary(toDetail(row)));
+  }
+
+  sessionIdForHookToken(token: string): string | null {
+    const row = this.#db.prepare("SELECT id FROM sessions WHERE hook_token = ?").get(token) as
+      | { id: string }
+      | undefined;
+    return row?.id ?? null;
+  }
+
+  hookToken(sessionId: string): string {
+    const row = this.#db.prepare("SELECT hook_token FROM sessions WHERE id = ?").get(sessionId) as
+      | { hook_token: string }
+      | undefined;
+    if (row === undefined) throw sessionNotFound(sessionId);
+    return row.hook_token;
+  }
+
+  // Callers hold a transaction: seq allocation and the chain link must see the same last row.
+  #appendInTransaction(input: EventInput): FledgeEvent {
+    const last = this.#db
+      .prepare("SELECT seq, hash FROM events WHERE session = ? ORDER BY seq DESC LIMIT 1")
+      .get(input.session) as { seq: number; hash: string } | undefined;
+    const unhashed: UnhashedEvent = {
+      v: 1,
+      session: input.session,
+      seq: last === undefined ? 0 : last.seq + 1,
+      ts: input.ts,
+      source: input.source,
+      type: input.type,
+      provider: input.provider,
+      // Hygiene runs before hashing, so the hash covers exactly what is stored.
+      data: sanitizeData(input.data),
+      prev: last?.hash ?? null,
+    };
+    const event: FledgeEvent = { ...unhashed, hash: hashEvent(unhashed) };
+    this.#db
+      .prepare(
+        `INSERT INTO events (session, seq, v, ts, source, type, provider, data, prev, hash)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        event.session,
+        event.seq,
+        event.v,
+        event.ts,
+        event.source,
+        event.type,
+        event.provider,
+        JSON.stringify(event.data),
+        event.prev,
+        event.hash,
+      );
+    return event;
+  }
+
+  #isOpen(sessionId: string): boolean {
+    const row = this.#db.prepare("SELECT ended_at FROM sessions WHERE id = ?").get(sessionId) as
+      | { ended_at: string | null }
+      | undefined;
+    if (row === undefined) throw sessionNotFound(sessionId);
+    return row.ended_at === null;
+  }
+
+  /** Claims an idempotency key; false when it was already taken. */
+  #claim(sessionId: string, key: string): boolean {
+    const claimed = this.#db
+      .prepare(
+        `INSERT INTO recorded_items (key, session, recorded_at) VALUES (?, ?, ?)
+         ON CONFLICT (key) DO NOTHING RETURNING key`,
+      )
+      .get(key, sessionId, new Date().toISOString());
+    return claimed !== undefined;
+  }
+
+  /**
+   * Appends events to one open session in one transaction and claims `claimKeys` with them (such
+   * as commit keys). Throws `session_ended` once the session is closed.
+   */
+  append(
+    sessionId: string,
+    inputs: ReadonlyArray<EventInput>,
+    claimKeys: ReadonlyArray<string> = [],
+  ): FledgeEvent[] {
+    if (inputs.some((input) => input.session !== sessionId)) {
+      throw new Error("append: every event must belong to the given session");
+    }
+    const events = transaction(this.#db, () => {
+      if (!this.#isOpen(sessionId)) throw sessionEnded(sessionId);
+      for (const key of claimKeys) this.#claim(sessionId, key);
+      return inputs.map((input) => this.#appendInTransaction(input));
+    });
+    for (const event of events) this.emit("event", event);
+    return events;
+  }
+
+  /**
+   * Like `append`, but only when `key` was not claimed before, so a replay of the same input
+   * writes nothing twice. Null when the key was already claimed or the session has ended.
+   */
+  appendOnce(
+    sessionId: string,
+    key: string,
+    inputs: ReadonlyArray<EventInput>,
+    claimKeys: ReadonlyArray<string> = [],
+  ): FledgeEvent[] | null {
+    const events = transaction(this.#db, () => {
+      if (!this.#isOpen(sessionId)) return null;
+      if (!this.#claim(sessionId, key)) return null;
+      for (const extra of claimKeys) this.#claim(sessionId, extra);
+      return inputs.map((input) => this.#appendInTransaction(input));
+    });
+    for (const event of events ?? []) this.emit("event", event);
+    return events;
+  }
+
+  isRecorded(key: string): boolean {
+    return this.#db.prepare("SELECT 1 FROM recorded_items WHERE key = ?").get(key) !== undefined;
+  }
+
+  /** Whether the session already logged this commit; an abbreviated sha matches the full one. */
+  hasCommit(sessionId: string, sha: string): boolean {
+    const prefix = `commit:${sessionId}:`;
+    const row = this.#db
+      .prepare(
+        `SELECT 1 FROM recorded_items
+         WHERE session = ? AND substr(key, 1, ?) = ?
+           AND (instr(?, lower(substr(key, ?))) = 1 OR instr(lower(substr(key, ?)), ?) = 1)
+         LIMIT 1`,
+      )
+      .get(
+        sessionId,
+        prefix.length,
+        prefix,
+        sha.toLowerCase(),
+        prefix.length + 1,
+        prefix.length + 1,
+        sha.toLowerCase(),
+      );
+    return row !== undefined;
+  }
+
+  commitKey(sessionId: string, sha: string): string {
+    return `commit:${sessionId}:${sha.toLowerCase()}`;
+  }
+
+  /** Closes the session with a `session.end` event. Ending an ended session returns it as is. */
+  endSession(id: string, reason: string): SessionDetail {
+    const session = this.requireSession(id);
+    if (session.status === "ended") return session;
+    const endedAt = new Date().toISOString();
+    const event = transaction(this.#db, () => {
+      const appended = this.#appendInTransaction({
+        session: id,
+        ts: endedAt,
+        source: "recorder",
+        type: "session.end",
+        provider: session.provider,
+        data: { reason },
+      });
+      this.#db.prepare("UPDATE sessions SET ended_at = ? WHERE id = ?").run(endedAt, id);
+      return appended;
+    });
+    this.emit("event", event);
+    return this.requireSession(id);
+  }
+
+  markGap(id: string): void {
+    this.#db.prepare("UPDATE sessions SET has_gap = 1 WHERE id = ?").run(id);
+  }
+
+  getEvents(
+    sessionId: string,
+    afterSeq?: number,
+    limit?: number,
+  ): { events: FledgeEvent[]; nextAfterSeq: number | null } {
+    this.requireSession(sessionId);
+    const pageSize = clampLimit(limit, DEFAULT_EVENTS_LIMIT, MAX_EVENTS_LIMIT);
+    const rows = this.#db
+      .prepare(
+        `SELECT session, seq, ts, source, type, provider, data, prev, hash FROM events
+         WHERE session = ? AND seq > ? ORDER BY seq ASC LIMIT ?`,
+      )
+      .all(sessionId, afterSeq ?? -1, pageSize + 1) as unknown as EventRow[];
+    const events = rows.slice(0, pageSize).map(toEvent);
+    return {
+      events,
+      nextAfterSeq: rows.length > pageSize ? (events.at(-1)?.seq ?? null) : null,
+    };
+  }
+
+  allEvents(sessionId: string): FledgeEvent[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT session, seq, ts, source, type, provider, data, prev, hash FROM events
+         WHERE session = ? ORDER BY seq ASC`,
+      )
+      .all(sessionId) as unknown as EventRow[];
+    return rows.map(toEvent);
+  }
+
+  verifyChain(sessionId: string): { checked: number; firstBrokenSeq: number | null } {
+    this.requireSession(sessionId);
+    const events = this.allEvents(sessionId);
+    return { checked: events.length, firstBrokenSeq: findChainBreak(events) };
+  }
+
+  headSha(sessionId: string): string | null {
+    const row = this.#db.prepare("SELECT head_sha FROM sessions WHERE id = ?").get(sessionId) as
+      | { head_sha: string | null }
+      | undefined;
+    return row?.head_sha ?? null;
+  }
+
+  setHeadSha(sessionId: string, sha: string | null): void {
+    this.#db.prepare("UPDATE sessions SET head_sha = ? WHERE id = ?").run(sha, sessionId);
+  }
+
+  getSnapshot(sessionId: string, kind: SnapshotKind): Snapshot {
+    const rows = this.#db
+      .prepare("SELECT path, hash, size, content FROM snapshots WHERE session = ? AND kind = ?")
+      .all(sessionId, kind) as unknown as Array<{
+      path: string;
+      hash: string;
+      size: number;
+      content: Uint8Array | null;
+    }>;
+    return new Map(rows.map((row) => [row.path, { hash: row.hash, size: row.size, content: row.content }]));
+  }
+
+  replaceSnapshot(sessionId: string, kind: SnapshotKind, snapshot: Snapshot): void {
+    transaction(this.#db, () => {
+      this.#db.prepare("DELETE FROM snapshots WHERE session = ? AND kind = ?").run(sessionId, kind);
+      const insert = this.#db.prepare(
+        "INSERT INTO snapshots (session, kind, path, hash, size, content) VALUES (?, ?, ?, ?, ?, ?)",
+      );
+      for (const [path, entry] of snapshot) {
+        insert.run(sessionId, kind, path, entry.hash, entry.size, entry.content);
+      }
+    });
+  }
+
+  /** Updates one path of a snapshot; `null` records that the file does not exist. */
+  setSnapshotEntry(sessionId: string, kind: SnapshotKind, path: string, entry: SnapshotEntry | null): void {
+    if (entry === null) {
+      this.#db
+        .prepare("DELETE FROM snapshots WHERE session = ? AND kind = ? AND path = ?")
+        .run(sessionId, kind, path);
+      return;
+    }
+    this.#db
+      .prepare(
+        `INSERT INTO snapshots (session, kind, path, hash, size, content) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (session, kind, path) DO UPDATE SET
+           hash = excluded.hash, size = excluded.size, content = excluded.content`,
+      )
+      .run(sessionId, kind, path, entry.hash, entry.size, entry.content);
+  }
+
+  getSnapshotEntry(sessionId: string, kind: SnapshotKind, path: string): SnapshotEntry | null {
+    const row = this.#db
+      .prepare("SELECT hash, size, content FROM snapshots WHERE session = ? AND kind = ? AND path = ?")
+      .get(sessionId, kind, path) as { hash: string; size: number; content: Uint8Array | null } | undefined;
+    return row ?? null;
+  }
+}

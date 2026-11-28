@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens. Components only use these (through the Tailwind theme below), so a dark theme
+ * is a second block of the same variables.
+ */
+:root {
+  --paper: #f6f4ee;
+  --surface: #ffffff;
+  --ink: #1b1f1a;
+  --muted: #5f665c;
+  --faint: #8a8f85;
+  --line: #e3e0d5;
+  --line-strong: #cfcbbd;
+  --accent: #1f7a4d;
+  --accent-hover: #1a6b43;
+  --accent-soft: #e2f0e7;
+  --accent-ink: #1a6b43;
+  --warn: #a86a12;
+  --warn-soft: #faefd8;
+  --warn-ink: #85540c;
+  --fail: #b23c2a;
+  --fail-soft: #f7e3de;
+  --fail-ink: #9c3323;
+  --term: #141a17;
+  --term-raised: #1d2521;
+  --term-ink: #d7e0d9;
+  --term-muted: #93a198;
+  --focus: #1f7a4d;
+  --code-gutter: #9a9e93;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-ink: var(--warn-ink);
+  --color-fail: var(--fail);
+  --color-fail-soft: var(--fail-soft);
+  --color-fail-ink: var(--fail-ink);
+  --color-term: var(--term);
+  --color-term-raised: var(--term-raised);
+  --color-term-ink: var(--term-ink);
+  --color-term-muted: var(--term-muted);
+  --font-sans: system-ui, "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --radius-card: 12px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+  dialog::backdrop {
+    background: rgb(27 31 26 / 0.35);
+  }
+}
+
+/* CodeMirror inside the editor card. */
+.fl-editor .cm-editor {
+  height: 100%;
+  font-size: 12.5px;
+}
+.fl-editor .cm-editor.cm-focused {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.fl-editor .cm-scroller {
+  font-family: var(--font-mono);
+  line-height: 1.65;
+}
+.fl-editor .cm-gutters {
+  background: var(--surface);
+  border-right: none;
+  color: var(--code-gutter);
+}
+
+/* xterm fills its box; the outer card supplies padding. */
+.fl-terminal .xterm {
+  height: 100%;
+}
+.fl-terminal .xterm-viewport {
+  background-color: var(--term) !important;
+}

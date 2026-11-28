@@ -1,0 +1,14 @@
+{
+  "id": "cart-totals",
+  "title": "Apply discount codes to cart totals",
+  "instructions": "The checkout charges customers the full price even when they enter a discount code. Make `total()` in src/cart.js apply discount codes before tax. SAVE10 takes 10% off the subtotal; FLAT500 takes 500 cents off but never makes the total negative. Codes are case-insensitive, and an unknown code must throw an error mentioning \"unknown discount code\". Keep the public API of src/cart.js unchanged. Amounts are integer cents.",
+  "checklist": [
+    "SAVE10 takes 10% off before tax",
+    "FLAT500 takes 5.00 off and never goes below zero",
+    "Codes are case-insensitive",
+    "Unknown codes throw an error",
+    "All tests pass"
+  ],
+  "testCommand": "npm test",
+  "timeLimitMinutes": 30
+}
