@@ -209,8 +209,7 @@ overall score 83 (6240 / 75), good.
 - Your reasoning, unless you wrote it in a prompt or a note.
 - What Codex CLI or Gemini CLI did, beyond file changes and commits.
 - Commands and tests in a shell tab Fledge could not hook (the tab says so), or in any terminal
-  outside Fledge. Shell recording is tested with Windows PowerShell only; PowerShell 7, bash and
-  zsh are untested.
+  outside Fledge. Shell tabs are recorded in PowerShell, bash and zsh.
 - Whether the task's checklist was met, except through the tests.
 - Anything outside Fledge: documentation you read, other tools, conversation with an
   interviewer.

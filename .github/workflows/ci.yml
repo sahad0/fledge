@@ -5,6 +5,7 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", "design/**"]
   pull_request:
   workflow_dispatch:
 

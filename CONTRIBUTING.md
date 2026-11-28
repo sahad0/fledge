@@ -6,10 +6,14 @@ good the code is.
 
 ## Set up
 
-You need Node.js 24.2 or later, pnpm and Git. The full test suite runs on Node 24. Development
-has been on Windows 11; macOS and Linux are untested, and fixes for them are welcome. Shell-tab
-recording is tested live only with Windows PowerShell; for PowerShell 7, bash and zsh only the
-generated setup text is unit-tested, and none has been tried in a real session.
+You need Node.js 24.2 or later, pnpm and Git. CI runs the full test suite on Node 24 on Linux and
+Windows for every push, and on macOS for pull requests and when started by hand. Development has
+been on Windows 11; on macOS and Linux only the automated tests have run, so fixes from real use
+there are welcome.
+
+The shell recording test starts a real tab for every hookable shell it finds on your machine
+(Windows PowerShell, PowerShell 7, bash, zsh) and skips the ones you do not have. CI names the
+shells each system must have in `FLEDGE_TEST_SHELLS`, so a missing one fails there.
 
 ```sh
 pnpm install

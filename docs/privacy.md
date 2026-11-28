@@ -49,7 +49,8 @@ changes they caused and any commits.
 
 **Shell tabs.** Fledge starts its own shell tabs with a small prompt hook, passed on the command
 line, that reports each command you run when it finishes: the command line, its exit code and its
-output. Your profile files are never changed. SHELLS_TESTED If Fledge cannot hook a shell, the tab
+output. Your profile files are never changed. This works in Windows PowerShell,
+PowerShell 7, bash and zsh. If Fledge cannot hook a shell (fish or cmd, for example), the tab
 says so, and only file changes and commits are seen there. Anything a command prints is recorded,
 so do not print secrets in a shell tab.
 

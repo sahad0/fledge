@@ -83,10 +83,11 @@ the app's practice list. To write your own, see [docs/tasks.md](docs/tasks.md).
 - **Claude Code is the only agent whose actions are recorded.** Codex CLI and Gemini CLI can run
   in a Fledge terminal, but only their effects (file changes and commits) are seen, not their
   prompts or tool calls.
-- **Shell recording is tested only with Windows PowerShell.** Commands typed in Fledge's shell
-  tabs are recorded through a prompt hook. PowerShell 7, bash and zsh are supported in the code
-  but untested. A shell Fledge cannot hook says so in its tab, and then only file changes and
-  commits are seen there. Terminals outside Fledge are never recorded.
+- **Shell recording covers PowerShell, bash and zsh.** Commands typed in Fledge's shell tabs are
+  recorded through a prompt hook, tested automatically with Windows PowerShell, PowerShell 7,
+  bash and zsh. Any other shell (fish, cmd, nushell) opens unrecorded and says so in its tab, and
+  then only file changes and commits are seen there. Set `FLEDGE_SHELL` to choose the shell.
+  Terminals outside Fledge are never recorded.
 - **Scoring is uncalibrated.** The weights and thresholds are starting guesses. Code quality is not
   scored at all yet.
 - **Self-recorded sessions can be faked.** The log is hash-chained, so editing it afterwards is
@@ -94,7 +95,9 @@ the app's practice list. To write your own, see [docs/tasks.md](docs/tasks.md).
   own machine can produce a log of work they did not do the way it looks. Reports say
   "self-recorded" for this reason. Treat a report as the start of
   a conversation.
-- **Tested on Windows 11.** macOS and Linux are untested and may not work.
+- **Used by hand on Windows 11 only.** The automated tests, including terminals and shell
+  recording, pass on Windows, macOS and Linux, but nobody has yet run a whole session with a live
+  agent on macOS or Linux. Reports of what breaks there are welcome.
 - Early software: expect rough edges and changes to the report format.
 
 ## Learn more
