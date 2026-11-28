@@ -122,6 +122,8 @@ describe.each(shells)("commands typed in a $name tab", ({ file, flavor }) => {
     process.env.FLEDGE_SHELL = file;
     // The setting most Linux systems ship, under which bash keeps no repeated command in history.
     process.env.HISTCONTROL = "ignoreboth";
+    // Ubuntu's system zshrc runs compinit, which stops to ask about folder permissions on CI machines.
+    process.env.skip_global_compinit = "1";
     t = await startTestServer();
     sessionId = (await t.api("POST", "/api/sessions", { workspaceRoot: await demoWorkspace(t.dir) })).json.id;
   });
@@ -151,6 +153,15 @@ describe.each(shells)("commands typed in a $name tab", ({ file, flavor }) => {
     const { json: terminal } = (await t.api("POST", `/api/sessions/${sessionId}/terminals`, { kind: "shell" })) as { json: TerminalInfo };
     expect(terminal.commandCapture).toBe("pending");
     const socket = await openSocket(`${t.server.origin.replace("http", "ws")}/ws/terminals/${terminal.id}`, t.server.uiToken);
+    // Answer "where is the cursor?" as the app's terminal does. Outside Windows PowerShell asks
+    // at every prompt and reads rubbish as typed input when nothing replies.
+    const answerCursorQuery = (data: unknown) => {
+      if (typeof data === "string" && data.includes("\x1b[6n")) {
+        socket.socket.send(JSON.stringify({ type: "input", data: "\x1b[1;1R" }));
+      }
+    };
+    for (const message of socket.messages) answerCursorQuery(message.data);
+    socket.socket.on("message", (raw) => answerCursorQuery(JSON.parse(String(raw)).data));
     screen = () =>
       socket.messages
         .filter((message) => message.type === "output" || message.type === "snapshot")
