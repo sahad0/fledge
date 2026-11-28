@@ -80,7 +80,7 @@ describe("scoreSession", () => {
     expect(report.skills.every((skill) => skill.evidence.length > 0)).toBe(true);
     expect(report.keyMoments).toEqual([]);
     expect(report.toolUse).toEqual([]);
-    expect(report.scoringVersion).toBe("0.2.0");
+    expect(report.scoringVersion).toBe("0.3.0");
   });
 
   it("scores a disciplined session as strong", () => {
@@ -105,13 +105,14 @@ describe("scoreSession", () => {
         [180, "file.edit", edit("src/cart.ts")],
         [190, "test.run", test(5, 0)],
         [
-          200,
+          400,
           "git.commit",
           { sha: "abc1234def", message: "fix: apply discount codes", filesChanged: 2, origin: "agent" },
         ],
-        [210, "session.end", { reason: "user" }],
+        [410, "session.end", { reason: "user" }],
       ]),
     );
+    expect(report.evidence).toEqual({ sufficient: true, reasons: [] });
     expect(scores(report)).toEqual({
       verification: 100,
       problem_solving: 100,
@@ -159,7 +160,7 @@ describe("scoreSession", () => {
         [15, "tool.call", null],
         [16, "test.run", { ok: false }],
         // An unknown payload shape must not throw.
-        [17, "agent.response", { text: 42 }],
+        [400, "agent.response", { text: 42 }],
       ]),
     );
     expect(scores(report)).toEqual({
@@ -219,6 +220,54 @@ describe("scoreSession", () => {
     expect(report.skills.find((skill) => skill.key === "problem_solving")?.evidence[0]).toBe(
       "Spent 1m between the first prompt and the first agent edit, with no plan tool",
     );
+  });
+
+  it("withholds the overall score from a session below the minimum evidence, with reasons", () => {
+    const empty = scoreSession(summary({ status: "recording" }), []);
+    expect(empty.evidence.sufficient).toBe(false);
+    expect(empty.evidence.reasons).toEqual([
+      "Only 0 prompts recorded; a score needs at least 2.",
+      "Only 0s between the first and the last activity; a score needs at least 5m.",
+      "No file was edited, by an agent or by hand.",
+    ]);
+
+    // Measurable skills, but one prompt over four minutes: skills stay, the score does not.
+    const thin = scoreSession(
+      summary(),
+      log([
+        [0, "session.start", {}],
+        [5, "prompt.submitted", prompt("Fix the rounding bug in src/cart.js and run the tests.")],
+        [60, "file.edit", edit("src/cart.js")],
+        [245, "test.run", test(4, 0)],
+        [900, "session.end", { reason: "user" }],
+      ]),
+    );
+    expect(thin.evidence).toEqual({
+      sufficient: false,
+      reasons: [
+        "Only 1 prompt recorded; a score needs at least 2.",
+        "Only 4m between the first and the last activity; a score needs at least 5m.",
+      ],
+    });
+    expect(thin.overallScore).toBeNull();
+    expect(thin.band).toBeNull();
+    expect(scores(thin).verification).toBe(100);
+    expect(thin.keyMoments.length).toBeGreaterThan(0);
+    expect(metric(thin, "prompts")).toBe(1);
+
+    // Hand edits alone count as edits; enough prompts and time make it sufficient.
+    const byHand = scoreSession(
+      summary(),
+      log([
+        [0, "session.start", {}],
+        [5, "prompt.submitted", prompt("Where is the rounding done in src/cart.js?")],
+        [100, "prompt.submitted", prompt("And which tests cover it?")],
+        [200, "file.edit", edit("src/cart.js", "human")],
+        [305, "test.run", test(4, 0)],
+      ]),
+    );
+    expect(byHand.evidence).toEqual({ sufficient: true, reasons: [] });
+    expect(byHand.overallScore).not.toBeNull();
   });
 
   it("keeps human edits out of agent verification and counts them separately", () => {

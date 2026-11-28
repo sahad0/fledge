@@ -1,3 +1,4 @@
+import type { CandidateNote } from "./notes.ts";
 import type { SessionSummary } from "./session.ts";
 
 export const SKILL_KEYS = [
@@ -68,11 +69,19 @@ export interface ToolUse {
   readonly share: number;
 }
 
+/** Whether the session holds enough work to score; reasons are plain words, one per failed rule. */
+export interface EvidenceCheck {
+  readonly sufficient: boolean;
+  readonly reasons: ReadonlyArray<string>;
+}
+
 export interface Report {
   readonly session: SessionSummary;
   readonly scoringVersion: string;
+  /** Null when the evidence is insufficient or too few skills could be measured. */
   readonly overallScore: number | null;
   readonly band: Band | null;
+  readonly evidence: EvidenceCheck;
   readonly skills: ReadonlyArray<SkillScore>;
   readonly metrics: ReadonlyArray<Metric>;
   readonly keyMoments: ReadonlyArray<KeyMoment>;
@@ -81,5 +90,7 @@ export interface Report {
   readonly chain: { readonly checked: number; readonly firstBrokenSeq: number | null };
   /** The log was recorded on the candidate's own machine, not attested by a third party. */
   readonly selfRecorded: true;
+  /** The candidate's own notes, oldest first. Not part of the hash chain. */
+  readonly notes: ReadonlyArray<CandidateNote>;
   readonly generatedAt: string;
 }

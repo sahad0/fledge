@@ -2,18 +2,25 @@ import type { FledgeEvent } from "@fledge/core";
 
 export type AgentState = "working" | "needs_answer" | "idle";
 
-type Folded = Pick<FledgeEvent, "type" | "data" | "provider">;
+type Folded = Pick<FledgeEvent, "type" | "data">;
+
+/** The agent terminal an event came from (`data.terminalId`), or null when none is recorded. */
+export function terminalOf(event: Folded): string | null {
+  const id = event.data.terminalId;
+  return typeof id === "string" && id !== "" ? id : null;
+}
 
 /**
- * What one provider's agent is doing, folded from the session's events: "needs_answer" while a
- * permission prompt (`tool.call` with kind "approval") has no later `tool.result` for the same
- * tool, "working" between a prompt and the agent's reply, otherwise "idle".
+ * What the agent in one terminal is doing, folded from the session's events that carry its
+ * `data.terminalId`: "needs_answer" while a permission prompt (`tool.call` with kind "approval")
+ * has no later `tool.result` for the same tool, "working" between a prompt and the agent's reply,
+ * otherwise "idle".
  *
  * Approval calls carry no itemId (Claude's PermissionRequest hook has no tool_use_id), so they
  * are matched to results by tool name, oldest first. A reply or a new prompt ends the turn, which
  * also settles any prompt that was denied (a denial produces no tool.result).
  */
-export function agentState(events: Iterable<Folded>, provider: string): AgentState {
+export function agentState(events: Iterable<Folded>, terminalId: string): AgentState {
   const pending: string[] = [];
   let working = false;
   for (const event of events) {
@@ -22,7 +29,7 @@ export function agentState(events: Iterable<Folded>, provider: string): AgentSta
       working = false;
       continue;
     }
-    if (event.provider !== provider) continue;
+    if (terminalOf(event) !== terminalId) continue;
     const tool = typeof event.data.tool === "string" ? event.data.tool : "";
     switch (event.type) {
       case "prompt.submitted":

@@ -3,6 +3,8 @@ import type { DatabaseSync } from "node:sqlite";
 
 import {
   sanitizeData,
+  upgradeTask,
+  type CandidateNote,
   type EventData,
   type EventInput,
   type FledgeEvent,
@@ -34,6 +36,7 @@ interface SessionRow {
   head_sha: string | null;
   task_json: string | null;
   hook_token: string;
+  branch: string | null;
   event_count: number;
   last_seq: number | null;
   first_activity_at: string | null;
@@ -50,6 +53,24 @@ interface EventRow {
   prev: string | null;
   hash: string;
 }
+
+interface NoteRow {
+  id: string;
+  session: string;
+  seq: number | null;
+  text: string;
+  created_at: string;
+  updated_at: string;
+}
+
+const toNote = (row: NoteRow): CandidateNote => ({
+  id: row.id,
+  sessionId: row.session,
+  seq: row.seq,
+  text: row.text,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+});
 
 export interface SnapshotEntry {
   readonly hash: string;
@@ -69,12 +90,13 @@ export interface NewSession {
   readonly createdAt: string;
   readonly task: Task | null;
   readonly startHead: string | null;
+  readonly branch: string | null;
   readonly hookToken: string;
 }
 
 const SESSION_COLUMNS = `
   s.id, s.title, s.workspace_root, s.provider, s.model, s.created_at, s.ended_at, s.has_gap,
-  s.start_head, s.head_sha, s.task_json, s.hook_token,
+  s.start_head, s.head_sha, s.task_json, s.hook_token, s.branch,
   (SELECT COUNT(*) FROM events e WHERE e.session = s.id) AS event_count,
   (SELECT MAX(seq) FROM events e WHERE e.session = s.id) AS last_seq,
   (SELECT ts FROM events e WHERE e.session = s.id AND e.type NOT IN ('session.start', 'session.end')
@@ -85,7 +107,7 @@ const clampLimit = (limit: number | undefined, fallback: number, max: number) =>
   Math.min(Math.max(1, Math.floor(limit ?? fallback)), max);
 
 function toDetail(row: SessionRow): SessionDetail {
-  const task = row.task_json === null ? null : (JSON.parse(row.task_json) as Task);
+  const task = row.task_json === null ? null : upgradeTask(JSON.parse(row.task_json));
   return {
     id: row.id,
     title: row.title,
@@ -103,11 +125,12 @@ function toDetail(row: SessionRow): SessionDetail {
     taskId: task?.id ?? null,
     taskTitle: task?.title ?? null,
     task,
+    branch: row.branch,
   };
 }
 
 export function toSummary(detail: SessionDetail): SessionSummary {
-  const { task: _task, ...summary } = detail;
+  const { task: _task, branch: _branch, ...summary } = detail;
   return summary;
 }
 
@@ -149,8 +172,8 @@ export class Store extends EventEmitter<{ event: [FledgeEvent] }> {
       this.#db
         .prepare(
           `INSERT INTO sessions (id, title, workspace_root, provider, model, created_at, start_head,
-             head_sha, task_json, hook_token)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             head_sha, task_json, hook_token, branch)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           input.id,
@@ -163,6 +186,7 @@ export class Store extends EventEmitter<{ event: [FledgeEvent] }> {
           input.startHead,
           input.task === null ? null : JSON.stringify(input.task),
           input.hookToken,
+          input.branch,
         );
       return this.#appendInTransaction({
         session: input.id,
@@ -453,6 +477,42 @@ export class Store extends EventEmitter<{ event: [FledgeEvent] }> {
            hash = excluded.hash, size = excluded.size, content = excluded.content`,
       )
       .run(sessionId, kind, path, entry.hash, entry.size, entry.content);
+  }
+
+  hasEvent(sessionId: string, seq: number): boolean {
+    return this.#db.prepare("SELECT 1 FROM events WHERE session = ? AND seq = ?").get(sessionId, seq) !== undefined;
+  }
+
+  listNotes(sessionId: string): CandidateNote[] {
+    const rows = this.#db
+      .prepare("SELECT * FROM notes WHERE session = ? ORDER BY created_at ASC, rowid ASC")
+      .all(sessionId) as unknown as NoteRow[];
+    return rows.map(toNote);
+  }
+
+  getNote(sessionId: string, noteId: string): CandidateNote | null {
+    const row = this.#db.prepare("SELECT * FROM notes WHERE session = ? AND id = ?").get(sessionId, noteId) as
+      | NoteRow
+      | undefined;
+    return row === undefined ? null : toNote(row);
+  }
+
+  insertNote(note: CandidateNote): CandidateNote {
+    this.#db
+      .prepare("INSERT INTO notes (id, session, seq, text, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(note.id, note.sessionId, note.seq, note.text, note.createdAt, note.updatedAt);
+    return note;
+  }
+
+  updateNote(note: CandidateNote): CandidateNote {
+    this.#db
+      .prepare("UPDATE notes SET seq = ?, text = ?, updated_at = ? WHERE session = ? AND id = ?")
+      .run(note.seq, note.text, note.updatedAt, note.sessionId, note.id);
+    return note;
+  }
+
+  deleteNote(sessionId: string, noteId: string): void {
+    this.#db.prepare("DELETE FROM notes WHERE session = ? AND id = ?").run(sessionId, noteId);
   }
 
   getSnapshotEntry(sessionId: string, kind: SnapshotKind, path: string): SnapshotEntry | null {

@@ -1,4 +1,5 @@
 import type { FledgeEvent } from "@fledge/core";
+import { GitBranch } from "lucide-react";
 
 import { plural } from "../../lib/format.ts";
 
@@ -17,13 +18,17 @@ function LastTest({ event }: { event: FledgeEvent | null }) {
   );
 }
 
-/**
- * The 24px monospace strip at the bottom. The contract has no branch name (only the start SHA),
- * so the branch is left out.
- */
-export function StatusBar({ count, lastTest, unsaved }: { count: number; lastTest: FledgeEvent | null; unsaved: number }) {
+/** The 24px monospace strip at the bottom. The branch is the one checked out when the session started. */
+export function StatusBar({ count, lastTest, unsaved, branch }: { count: number; lastTest: FledgeEvent | null; unsaved: number; branch: string | null }) {
   return (
     <footer className="flex h-6 shrink-0 items-center gap-6 overflow-hidden border-t border-line bg-panel px-4 font-mono text-[11.5px] whitespace-nowrap text-fg-2">
+      {branch && (
+        <span className="flex min-w-0 items-center gap-1.5" title="Branch when the session started">
+          <GitBranch size={12} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+          <span className="sr-only">Branch </span>
+          <span className="truncate">{branch}</span>
+        </span>
+      )}
       <span>{plural(count, "event")} recorded</span>
       <LastTest event={lastTest} />
       <span>local only</span>

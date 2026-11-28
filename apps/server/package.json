@@ -6,11 +6,12 @@
   "author": "Fledge contributors",
   "type": "module",
   "bin": {
+    "fledge": "./src/main.ts",
     "fledge-server": "./src/main.ts"
   },
   "scripts": {
     "start": "node src/main.ts",
-    "dev": "node src/main.ts --ui-origin http://localhost:5173"
+    "dev": "node src/main.ts --no-open --ui-origin http://localhost:5173"
   },
   "dependencies": {
     "@fledge/core": "workspace:*",

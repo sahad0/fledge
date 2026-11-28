@@ -16,6 +16,10 @@ export interface ServerConfig {
   readonly mcpToken: string | null;
   /** Built web UI to serve at `/`, when present. */
   readonly webDist: string | null;
+  /** The practice task library: one folder per task, each with a fledge.task.json. */
+  readonly tasksDir: string;
+  /** Parent of the practice workspaces Fledge creates; nothing else is written there. */
+  readonly practiceDir: string;
   readonly version: string;
 }
 
@@ -46,6 +50,8 @@ export function configFromEnv(
     extraOrigins: [...DEV_ORIGINS, ...extra, ...(uiOrigin === null ? [] : [uiOrigin])],
     mcpToken: env.FLEDGE_MCP_TOKEN?.trim() || null,
     webDist: resolve(import.meta.dirname, "../../web/dist"),
+    tasksDir: resolve(import.meta.dirname, "../../../examples/tasks"),
+    practiceDir: resolve(env.FLEDGE_PRACTICE_DIR ?? join(homedir(), "Fledge", "practice")),
     version: "0.0.0",
   };
 }

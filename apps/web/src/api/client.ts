@@ -1,18 +1,27 @@
 import type {
+  CandidateNote,
   ChainVerification,
   ChangesResponse,
+  CreateNoteRequest,
   CreateSessionRequest,
   CreateTerminalRequest,
   EventPage,
   FileContentResponse,
   FileTreeResponse,
+  InspectBundleResponse,
+  InspectWorkspaceResponse,
+  ListNotesResponse,
   ListSessionsResponse,
   ListTerminalsResponse,
+  PracticeWorkspaceResponse,
   Report,
+  ReportBundle,
   SessionDetail,
+  TaskLibraryResponse,
   TerminalInfo,
   TestRunResponse,
   ToolsResponse,
+  UpdateNoteRequest,
   WriteFileRequest,
   WriteFileResponse,
 } from "@fledge/core";
@@ -33,6 +42,19 @@ export interface FledgeClient {
   getEvents(id: string, afterSeq: number, limit: number): Promise<EventPage>;
   verify(id: string): Promise<ChainVerification>;
   getReport(id: string): Promise<Report>;
+
+  inspectWorkspace(path: string): Promise<InspectWorkspaceResponse>;
+  listLibraryTasks(): Promise<TaskLibraryResponse>;
+  createPracticeWorkspace(taskId: string): Promise<PracticeWorkspaceResponse>;
+
+  listNotes(id: string): Promise<ListNotesResponse>;
+  addNote(id: string, request: CreateNoteRequest): Promise<CandidateNote>;
+  updateNote(id: string, noteId: string, request: UpdateNoteRequest): Promise<CandidateNote>;
+  deleteNote(id: string, noteId: string): Promise<CandidateNote>;
+
+  getBundle(id: string): Promise<ReportBundle>;
+  /** Sends a bundle file's parsed JSON for the server to re-verify and re-score. Stores nothing. */
+  inspectBundle(bundle: unknown): Promise<InspectBundleResponse>;
 
   getTools(): Promise<ToolsResponse>;
   getFileTree(id: string): Promise<FileTreeResponse>;

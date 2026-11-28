@@ -3,7 +3,8 @@
 // validates them; responses are plain types.
 import { z } from "zod";
 
-import type { FledgeEvent } from "./events.ts";
+import { FledgeEvent as FledgeEventSchema, type FledgeEvent } from "./events.ts";
+import { NOTE_MAX_CHARS, type CandidateNote } from "./notes.ts";
 import type { Report } from "./report.ts";
 import type { SessionDetail, SessionSummary } from "./session.ts";
 import type { Task } from "./task.ts";
@@ -48,6 +49,9 @@ export const API_ERROR_CODES = [
   "binary_file",
   "terminal_not_found",
   "tool_not_installed",
+  "task_not_found",
+  "note_not_found",
+  "invalid_bundle",
   "internal",
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -84,6 +88,10 @@ export interface ToolInfo {
   readonly version: string | null;
   /** Whether Fledge records this tool's actions (prompts, edits, commands), not only its terminal. */
   readonly recorded: boolean;
+  /** The official install command, shown as text (Fledge never runs it); null when installed. */
+  readonly installCommand: string | null;
+  /** The tool's official install page; null when installed. */
+  readonly installUrl: string | null;
 }
 
 /** GET /api/tools */
@@ -142,6 +150,155 @@ export type ReportResponse = Report;
 /** GET /api/sessions/:id/task: the snapshotted task, or null when the workspace had none. */
 export interface TaskResponse {
   readonly task: Task | null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Workspaces and the practice task library
+
+/** POST /api/workspaces/inspect: a preview of what `POST /api/sessions` would do with a folder. */
+export const InspectWorkspaceRequest = z.object({
+  /** Absolute path, as `workspaceRoot` for session creation. */
+  path: z.string().min(1),
+});
+export type InspectWorkspaceRequest = z.infer<typeof InspectWorkspaceRequest>;
+
+/** Why session creation would refuse this folder, with the code it would answer. */
+export interface WorkspaceProblem {
+  readonly code: Extract<ApiErrorCode, "workspace_not_found" | "not_a_git_repo" | "invalid_task">;
+  readonly message: string;
+  /** zod issues for `invalid_task`. */
+  readonly details?: unknown;
+}
+
+export interface InspectWorkspaceResponse {
+  /** The path as resolved by the server. */
+  readonly path: string;
+  readonly exists: boolean;
+  readonly isGitRepo: boolean;
+  /** Current branch; null when not a repo or on a detached HEAD. */
+  readonly branch: string | null;
+  /** The parsed `fledge.task.json`; null when absent or invalid. */
+  readonly task: Task | null;
+  /** Null when a session can start here. */
+  readonly problem: WorkspaceProblem | null;
+}
+
+export interface LibraryTask {
+  /** The task's `id`; use it in the workspaces route. */
+  readonly id: string;
+  /** Folder name under `examples/tasks`. */
+  readonly folder: string;
+  readonly task: Task;
+}
+
+/** GET /api/tasks/library: valid bundled tasks sorted by folder; broken folders are skipped. */
+export interface TaskLibraryResponse {
+  readonly tasks: ReadonlyArray<LibraryTask>;
+  /** Folders skipped because their task file is missing or invalid, with the reason. */
+  readonly skipped: ReadonlyArray<{ readonly folder: string; readonly reason: string }>;
+}
+
+/** POST /api/tasks/library/:id/workspaces -> 201: a fresh git repo copy, ready for a session. */
+export interface PracticeWorkspaceResponse {
+  readonly taskId: string;
+  /** Absolute path under `~/Fledge/practice/`; pass as `workspaceRoot` to `POST /api/sessions`. */
+  readonly workspaceRoot: string;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Candidate notes
+
+/** GET /api/sessions/:id/notes (oldest first) */
+export interface ListNotesResponse {
+  readonly notes: ReadonlyArray<CandidateNote>;
+}
+
+/** POST /api/sessions/:id/notes -> 201 CandidateNote. Allowed while recording and after the end. */
+export const CreateNoteRequest = z.object({
+  text: z.string().trim().min(1).max(NOTE_MAX_CHARS),
+  /** Ties the note to an event; must be an existing seq in the session. */
+  seq: z.number().int().nonnegative().nullable().optional(),
+});
+export type CreateNoteRequest = z.infer<typeof CreateNoteRequest>;
+
+/** PATCH /api/sessions/:id/notes/:noteId -> CandidateNote. Omitted fields keep their value. */
+export const UpdateNoteRequest = z.object({
+  text: z.string().trim().min(1).max(NOTE_MAX_CHARS).optional(),
+  seq: z.number().int().nonnegative().nullable().optional(),
+});
+export type UpdateNoteRequest = z.infer<typeof UpdateNoteRequest>;
+
+// ---------------------------------------------------------------------------------------------
+// Report bundles (export and verification)
+
+export const BUNDLE_FORMAT = "fledge.bundle";
+export const BUNDLE_FORMAT_VERSION = 1;
+/** Largest bundle `POST /api/bundles/inspect` accepts. */
+export const BUNDLE_MAX_BYTES = 20 * 1024 * 1024;
+
+/** GET /api/sessions/:id/bundle: everything an interviewer needs to open and check a session. */
+export interface ReportBundle {
+  readonly format: typeof BUNDLE_FORMAT;
+  readonly formatVersion: typeof BUNDLE_FORMAT_VERSION;
+  readonly exportedAt: string;
+  /** Summary, snapshotted task and branch. */
+  readonly session: SessionDetail;
+  /** Every event in seq order. */
+  readonly events: ReadonlyArray<FledgeEvent>;
+  /** The report as the exporting copy of Fledge computed it. */
+  readonly report: Report;
+  readonly notes: ReadonlyArray<CandidateNote>;
+  /** Hash of the last event; null for an empty log. */
+  readonly headHash: string | null;
+}
+
+/** POST /api/bundles/inspect body: a `ReportBundle` (checked loosely; see docs/api.md). */
+export const ReportBundleInput = z.object({
+  format: z.literal(BUNDLE_FORMAT),
+  formatVersion: z.literal(BUNDLE_FORMAT_VERSION),
+  exportedAt: z.string(),
+  session: z.looseObject({
+    id: z.string().min(1),
+    title: z.string(),
+    status: z.enum(["recording", "ended"]),
+    endedAt: z.string().nullable(),
+  }),
+  events: z.array(FledgeEventSchema),
+  report: z.looseObject({ scoringVersion: z.string() }),
+  notes: z.array(
+    z.object({
+      id: z.string(),
+      sessionId: z.string(),
+      seq: z.number().int().nonnegative().nullable(),
+      text: z.string().max(NOTE_MAX_CHARS),
+      createdAt: z.string(),
+      updatedAt: z.string(),
+    }),
+  ),
+  headHash: z.string().nullable(),
+});
+export type ReportBundleInput = z.infer<typeof ReportBundleInput>;
+
+export interface BundleVerification {
+  /** Every event's seq, `prev` and `hash` match, and `headHash` is the last event's hash. */
+  readonly chainOk: boolean;
+  readonly firstBrokenSeq: number | null;
+  readonly checked: number;
+  /** The report recomputed here equals the bundled one (scores, skills, metrics, moments, evidence). */
+  readonly reportMatches: boolean;
+}
+
+/** POST /api/bundles/inspect -> 200. Nothing is stored. */
+export interface InspectBundleResponse {
+  readonly verified: BundleVerification;
+  /** The bundled session, as sent. */
+  readonly session: SessionDetail;
+  /** Recomputed from the bundled events with this copy's scoring code; includes the notes. */
+  readonly report: Report;
+  readonly events: ReadonlyArray<FledgeEvent>;
+  readonly notes: ReadonlyArray<CandidateNote>;
+  /** The scoring version of the bundled report, to explain a `reportMatches: false`. */
+  readonly bundledScoringVersion: string;
 }
 
 // ---------------------------------------------------------------------------------------------

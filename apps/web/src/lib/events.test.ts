@@ -34,28 +34,35 @@ describe("event helpers", () => {
 });
 
 describe("agentState", () => {
-  const prompt = event("prompt.submitted", { text: "Add a refund", intent: "prompt" }, { source: "user" });
-  const ask = event("tool.call", { itemId: null, tool: "Bash", kind: "approval", input: { command: "alembic upgrade head" } });
-  const result = event("tool.result", { itemId: "t1", tool: "Bash", status: "completed", approval: { decision: "approved", latencyMs: 900 } });
-  const reply = event("agent.response", { text: "Done." });
+  const t1 = "term-1";
+  const prompt = event("prompt.submitted", { text: "Add a refund", intent: "prompt", terminalId: t1 }, { source: "user" });
+  const ask = event("tool.call", { itemId: null, tool: "Bash", kind: "approval", input: { command: "alembic upgrade head" }, terminalId: t1 });
+  const result = event("tool.result", { itemId: "t1", tool: "Bash", status: "completed", approval: { decision: "approved", latencyMs: 900 }, terminalId: t1 });
+  const reply = event("agent.response", { text: "Done.", terminalId: t1 });
 
   it("is idle with nothing going on", () => {
-    expect(agentState([], "claude")).toBe("idle");
+    expect(agentState([], t1)).toBe("idle");
   });
   it("is working between a prompt and the reply", () => {
-    expect(agentState([prompt], "claude")).toBe("working");
-    expect(agentState([prompt, reply], "claude")).toBe("idle");
+    expect(agentState([prompt], t1)).toBe("working");
+    expect(agentState([prompt, reply], t1)).toBe("idle");
   });
   it("needs an answer while an approval has no result, matched by tool name", () => {
-    expect(agentState([prompt, ask], "claude")).toBe("needs_answer");
-    expect(agentState([prompt, ask, result], "claude")).toBe("working");
-    const other = event("tool.result", { tool: "Edit", status: "completed" });
-    expect(agentState([prompt, ask, other], "claude")).toBe("needs_answer");
+    expect(agentState([prompt, ask], t1)).toBe("needs_answer");
+    expect(agentState([prompt, ask, result], t1)).toBe("working");
+    const other = event("tool.result", { tool: "Edit", status: "completed", terminalId: t1 });
+    expect(agentState([prompt, ask, other], t1)).toBe("needs_answer");
   });
-  it("settles a denied prompt when the turn ends, and ignores other providers", () => {
-    expect(agentState([prompt, ask, reply], "claude")).toBe("idle");
-    expect(agentState([prompt, ask], "codex")).toBe("idle");
-    expect(agentState([prompt, ask, event("session.end", { reason: "user" }, { provider: null })], "claude")).toBe("idle");
+  it("settles a denied prompt when the turn ends", () => {
+    expect(agentState([prompt, ask, reply], t1)).toBe("idle");
+    expect(agentState([prompt, ask, event("session.end", { reason: "user" }, { provider: null })], t1)).toBe("idle");
+  });
+  it("keeps two terminals of the same tool apart and ignores events with no terminal", () => {
+    const secondPrompt = event("prompt.submitted", { text: "Write docs", intent: "prompt", terminalId: "term-2" }, { source: "user" });
+    const untagged = event("tool.call", { itemId: null, tool: "Bash", kind: "approval", input: {} });
+    expect(agentState([prompt, ask, secondPrompt], t1)).toBe("needs_answer");
+    expect(agentState([prompt, ask, secondPrompt], "term-2")).toBe("working");
+    expect(agentState([untagged], t1)).toBe("idle");
   });
 });
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { stripAnsi } from "../api/contract.ts";
 import { tokenFromHash } from "./auth.ts";
 import { backoffDelay } from "./backoff.ts";
-import { formatMetricValue, headline, reportFileName } from "./report.ts";
+import { bundleFileName, formatMetricValue, headline, TOO_LITTLE_EVIDENCE } from "./report.ts";
 import { changeMarks, dirsWithChanges, languageOf, visibleRows } from "./tree.ts";
 
 describe("tokenFromHash", () => {
@@ -69,9 +69,14 @@ describe("report helpers", () => {
       "Too little activity to assess.",
     );
   });
-  it("builds a tidy file name", () => {
-    const session = { title: "Add a refund endpoint!" } as Parameters<typeof reportFileName>[0]["session"];
-    expect(reportFileName({ session, generatedAt: "2026-11-28T12:00:00Z" })).toBe("fledge-report-add-a-refund-endpoint-2026-11-28.json");
+  it("says so when the server judged the evidence insufficient, whatever the scores", () => {
+    const skills = [skill("outcome", "Outcome", 90), skill("verification", "Verification", 80)];
+    expect(headline({ overallScore: 85, skills, evidence: { sufficient: false, reasons: ["One prompt."] } })).toBe(TOO_LITTLE_EVIDENCE);
+    expect(headline({ overallScore: 85, skills, evidence: { sufficient: true, reasons: [] } })).toMatch(/^Strong on/);
+  });
+  it("builds a tidy file name from the task and the local start date", () => {
+    expect(bundleFileName("Add a refund endpoint!", "2026-11-28T12:00:00")).toBe("fledge-add-a-refund-endpoint-2026-11-28.fledge.json");
+    expect(bundleFileName("???", "not a date")).toBe("fledge-session-undated.fledge.json");
   });
 });
 

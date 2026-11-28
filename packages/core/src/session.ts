@@ -29,4 +29,6 @@ export interface SessionSummary {
 export interface SessionDetail extends SessionSummary {
   /** The task snapshotted at session start; later edits to the file do not change it. */
   readonly task: Task | null;
+  /** The branch checked out when the session started; null on a detached HEAD or when unknown. */
+  readonly branch: string | null;
 }

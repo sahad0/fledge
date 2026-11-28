@@ -7,8 +7,17 @@ import { SKILL_WEIGHTS } from "../report.ts";
 export const SCORING = {
   // 0.2.0: planning time runs from the first prompt to the first agent edit, and duration from the
   // first activity, instead of both from when the session record was created.
-  version: "0.2.0",
+  // 0.3.0: a session below the minimum evidence gets no overall score or band.
+  version: "0.3.0",
   weights: SKILL_WEIGHTS,
+  /** Below any of these the session is too thin to score: overall score and band stay null. */
+  minimumEvidence: {
+    prompts: 2,
+    /** Between the first and the last activity (events other than session.start and session.end). */
+    activeSeconds: 5 * 60,
+    /** File edits by an agent or by hand. */
+    edits: 1,
+  },
   /** An approval answered slower than this counts as a considered review, not a rubber stamp. */
   consideredApprovalMs: 3_000,
   /** The same file edited in this many consecutive prompt turns is a rework loop. */

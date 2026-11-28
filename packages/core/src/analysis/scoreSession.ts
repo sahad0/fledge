@@ -2,6 +2,7 @@ import type { FledgeEvent } from "../events.ts";
 import {
   bandFor,
   SKILL_KEYS,
+  type EvidenceCheck,
   type KeyMoment,
   type Metric,
   type Report,
@@ -14,7 +15,7 @@ import { analyzeEvents, type SessionAnalysis } from "./analyzeEvents.ts";
 import { SCORING } from "./calibration.ts";
 
 /** A report without the parts the server adds when it serves one. */
-export type ScoredSession = Omit<Report, "generatedAt" | "chain">;
+export type ScoredSession = Omit<Report, "generatedAt" | "chain" | "notes">;
 
 const SKILL_LABELS: Record<SkillKey, string> = {
   verification: "Verification",
@@ -471,18 +472,41 @@ function toolUse(events: ReadonlyArray<FledgeEvent>): ToolUse[] {
   ];
 }
 
+/** The minimum evidence rule: one plain reason per threshold the session falls short of. */
+export function checkEvidence(analysis: SessionAnalysis): EvidenceCheck {
+  const minimum = SCORING.minimumEvidence;
+  const reasons: string[] = [];
+  if (analysis.promptCount < minimum.prompts) {
+    reasons.push(
+      `Only ${plural(analysis.promptCount, "prompt")} recorded; a score needs at least ${minimum.prompts}.`,
+    );
+  }
+  if (analysis.activeSeconds < minimum.activeSeconds) {
+    reasons.push(
+      `Only ${formatSeconds(analysis.activeSeconds)} between the first and the last activity; a score needs at least ${formatSeconds(minimum.activeSeconds)}.`,
+    );
+  }
+  const edits = analysis.editCount + analysis.humanEditCount;
+  if (edits < minimum.edits) {
+    reasons.push("No file was edited, by an agent or by hand.");
+  }
+  return { sufficient: reasons.length === 0, reasons };
+}
+
 export function scoreSession(
   session: SessionSummary,
   events: ReadonlyArray<FledgeEvent>,
 ): ScoredSession {
   const analysis = analyzeEvents(session, events);
   const skills = scoreSkills(analysis);
-  const overall = overallScore(skills);
+  const evidence = checkEvidence(analysis);
+  const overall = evidence.sufficient ? overallScore(skills) : null;
   return {
     session,
     scoringVersion: SCORING.version,
     overallScore: overall,
     band: overall === null ? null : bandFor(overall),
+    evidence,
     skills,
     metrics: metrics(session, analysis),
     keyMoments: keyMoments(analysis),

@@ -115,13 +115,14 @@ export class MockTerminal {
     if (this.info.kind === "shell") return this.#shell(line);
     if (this.#awaiting !== null) return this.#answer(line);
     const session = this.info.sessionId;
-    this.#store.append(session, "prompt.submitted", "user", this.info.kind, { itemId: null, text: line, chars: line.length, intent: "prompt" });
+    const terminalId = this.info.id;
+    this.#store.append(session, "prompt.submitted", "user", this.info.kind, { itemId: null, text: line, chars: line.length, intent: "prompt", terminalId });
     this.#write(`\r\n${DIM}● Thinking…${RESET}\r\n`);
     setTimeout(() => {
       this.#write(`\r\n● I'll add a note about the owner check to api/refunds.py.\r\n\r\n`);
       this.#agentEdit();
       this.#write(`${DIM}● Edit(api/refunds.py)\r\n  ⎿ Updated with 1 addition${RESET}\r\n\r\n`);
-      this.#store.append(session, "agent.response", "agent", this.info.kind, { itemId: null, text: "Added a note about the owner check.", chars: 35, phase: "final" });
+      this.#store.append(session, "agent.response", "agent", this.info.kind, { itemId: null, text: "Added a note about the owner check.", chars: 35, phase: "final", terminalId });
       this.#prompt();
     }, 1200);
   }
@@ -131,10 +132,11 @@ export class MockTerminal {
     const tool = this.#awaiting ?? "Bash";
     this.#awaiting = null;
     const session = this.info.sessionId;
+    const terminalId = this.info.id;
     const approved = line === "1" || line.toLowerCase().startsWith("y");
     if (!approved) {
       this.#write(`${DIM}  ⎿ Denied. Tell Claude what to do instead.${RESET}\r\n\r\n`);
-      this.#store.append(session, "agent.response", "agent", this.info.kind, { itemId: null, text: "Understood, I will not run it.", chars: 29, phase: "final" });
+      this.#store.append(session, "agent.response", "agent", this.info.kind, { itemId: null, text: "Understood, I will not run it.", chars: 29, phase: "final", terminalId });
       return this.#prompt();
     }
     this.#store.append(session, "tool.result", "agent", this.info.kind, {
@@ -144,10 +146,11 @@ export class MockTerminal {
       durationMs: 820,
       output: "5 passed, 1 failed",
       approval: { decision: "approved", latencyMs: 41_000 },
+      terminalId,
     });
-    this.#store.append(session, "test.run", "agent", this.info.kind, { itemId: null, command: "pytest -q tests/test_refunds.py", passed: 5, failed: 1, ok: false, runner: "pytest", origin: "agent" });
+    this.#store.append(session, "test.run", "agent", this.info.kind, { itemId: null, command: "pytest -q tests/test_refunds.py", passed: 5, failed: 1, ok: false, runner: "pytest", origin: "agent", terminalId });
     this.#write(`  ⎿ ${GREEN}5 passed${RESET}, \x1b[31m1 failed${RESET} in 0.52s\r\n\r\n● The owner check is missing, so test_only_owner_can_refund fails. Shall I add it?\r\n\r\n`);
-    this.#store.append(session, "agent.response", "agent", this.info.kind, { itemId: null, text: "The owner check is missing, so test_only_owner_can_refund fails.", chars: 63, phase: "final" });
+    this.#store.append(session, "agent.response", "agent", this.info.kind, { itemId: null, text: "The owner check is missing, so test_only_owner_can_refund fails.", chars: 63, phase: "final", terminalId });
     this.#prompt();
   }
 
@@ -160,7 +163,7 @@ export class MockTerminal {
     mock.files[path] = after;
     const { diff, additions, deletions } = diffTexts(path, before, after);
     mock.changedBy.set(path, [...(mock.changedBy.get(path) ?? []), "agent"]);
-    const event = this.#store.append(this.info.sessionId, "file.edit", "agent", this.info.kind, { itemId: null, path, additions, deletions, diff, actor: "agent" });
+    const event = this.#store.append(this.info.sessionId, "file.edit", "agent", this.info.kind, { itemId: null, path, additions, deletions, diff, actor: "agent", terminalId: this.info.id });
     mock.lastChanged.set(path, event.ts);
   }
 

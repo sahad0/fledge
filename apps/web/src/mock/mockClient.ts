@@ -2,21 +2,30 @@ import {
   diffTexts,
   scoreSession,
   type ApiErrorCode,
+  type CandidateNote,
   type ChangeActor,
   type FileChange,
   type FileTreeNode,
+  type FledgeEvent,
+  type InspectWorkspaceResponse,
+  type Json,
+  type Report,
+  type ReportBundle,
   type SessionDetail,
+  type Task,
   type TerminalServerMessage,
   type ToolInfo,
 } from "@fledge/core";
 
 import type { FledgeClient } from "../api/client.ts";
+import { NOTE_MAX_CHARS } from "../api/contract.ts";
 import { ApiError } from "../api/errors.ts";
 import type { SocketOpener } from "../api/socket.ts";
-import { LogBuilder } from "./logBuilder.ts";
+import { checkMockChain, LogBuilder } from "./logBuilder.ts";
 import { MockTerminal } from "./mockTerminal.ts";
+import { PRACTICE_TASKS } from "./practice.ts";
 import { ORDERS_FILES } from "./sampleFiles.ts";
-import { REFUND_CLAUDE_SCREEN } from "./refundScenario.ts";
+import { REFUND_CLAUDE_SCREEN, REFUND_CLAUDE_TERMINAL } from "./refundScenario.ts";
 import { MockStore, REFUND_SESSION_ID, type MockSession } from "./store.ts";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -26,21 +35,51 @@ const fail = (code: ApiErrorCode, message: string, status = 400): never => {
   throw new ApiError(code, message, status);
 };
 
+const installed = { installCommand: null, installUrl: null };
 const TOOLS: ReadonlyArray<ToolInfo> = [
-  { kind: "claude", label: "Claude Code", installed: true, version: "2.4.1 (Claude Code)", recorded: true },
-  { kind: "codex", label: "Codex", installed: true, version: "0.98.0", recorded: false },
-  { kind: "gemini", label: "Gemini CLI", installed: false, version: null, recorded: false },
-  { kind: "shell", label: "Plain shell", installed: true, version: null, recorded: false },
+  { kind: "claude", label: "Claude Code", installed: true, version: "2.4.1 (Claude Code)", recorded: true, ...installed },
+  { kind: "codex", label: "Codex", installed: true, version: "0.98.0", recorded: false, ...installed },
+  {
+    kind: "gemini",
+    label: "Gemini CLI",
+    installed: false,
+    version: null,
+    recorded: false,
+    installCommand: "npm install -g @google/gemini-cli",
+    installUrl: "https://github.com/google-gemini/gemini-cli",
+  },
+  { kind: "shell", label: "Plain shell", installed: true, version: null, recorded: false, ...installed },
 ];
 
-const ORDERS_TASK = {
-  id: "orders-pagination",
-  title: "Paginate the orders list",
-  instructions: "The admin dashboard loads every order at once. Add cursor pagination to listOrders and the handler, with tests.",
-  checklist: ["Return a next cursor", "Keep the default page size at 50", "Tests cover the last page"],
-  testCommand: "node --test",
-  timeLimitMinutes: 45,
-};
+const ORDERS_TASK: Task = PRACTICE_TASKS.find((entry) => entry.id === "orders-pagination")!.task;
+
+/** What the problem codes say, worded as the server words them. */
+function folderProblem(path: string): InspectWorkspaceResponse["problem"] {
+  const lower = path.toLowerCase();
+  if (lower.includes("missing")) return { code: "workspace_not_found", message: `${path} is not a folder.` };
+  if (lower.includes("not-git")) return { code: "not_a_git_repo", message: `${path} is not inside a git repository. Run "git init" there first.` };
+  if (lower.includes("bad-task")) return { code: "invalid_task", message: "fledge.task.json does not match the task format: timeLimitMinutes must be a number." };
+  return null;
+}
+
+/** The mock's report: the shared scoring code plus the fields the server fills in. */
+function reportFor(detail: SessionDetail, events: ReadonlyArray<FledgeEvent>, notes: ReadonlyArray<CandidateNote>): Report {
+  const scored = scoreSession(detail, events);
+  return { ...scored, chain: { checked: events.length, firstBrokenSeq: null }, notes: [...notes], generatedAt: new Date().toISOString() };
+}
+
+/** Compares what the server's `reportMatches` compares, minus the timestamp and notes. */
+function sameReport(a: Report, b: Report): boolean {
+  const pick = (report: Report) =>
+    JSON.stringify([report.scoringVersion, report.overallScore, report.band, report.evidence, report.skills, report.metrics, report.keyMoments, report.toolUse]);
+  return pick(a) === pick(b);
+}
+
+function isBundle(value: unknown): value is ReportBundle {
+  if (value === null || typeof value !== "object") return false;
+  const bundle = value as Partial<ReportBundle>;
+  return bundle.format === "fledge.bundle" && Array.isArray(bundle.events) && typeof bundle.session === "object" && typeof bundle.report === "object";
+}
 
 function buildTree(paths: ReadonlyArray<string>): FileTreeNode {
   type Dir = { name: string; path: string; dirs: Map<string, Dir>; files: string[] };
@@ -96,18 +135,20 @@ function changesOf(mock: MockSession): FileChange[] {
 }
 
 function checkFolder(path: string): void {
-  const lower = path.toLowerCase();
-  if (lower.includes("missing")) fail("workspace_not_found", `${path} is not a folder.`);
-  if (lower.includes("not-git")) fail("not_a_git_repo", `${path} is not inside a git repository.`);
-  if (lower.includes("bad-task")) fail("invalid_task", "fledge.task.json does not match the task format.");
+  const problem = folderProblem(path);
+  if (problem !== null) fail(problem.code, problem.message);
 }
 
 /** The FledgeClient interface over in-memory sample data. Only bundled in mock mode. */
 export function createMockClient(): FledgeClient {
   const store = new MockStore();
   const terminals = new Map<string, MockTerminal>();
+  /** Practice workspaces made in this page, with the task each was copied from. */
+  const practice = new Map<string, Task>();
+  let practiceCount = 0;
+  const taskAt = (path: string): Task | null => practice.get(path) ?? (path.toLowerCase().includes("no-task") ? null : ORDERS_TASK);
   const seeded = [
-    new MockTerminal(store, REFUND_SESSION_ID, "claude", "3f1e7c2a-claude", 1, { screen: REFUND_CLAUDE_SCREEN, awaiting: "Bash" }),
+    new MockTerminal(store, REFUND_SESSION_ID, "claude", REFUND_CLAUDE_TERMINAL, 1, { screen: REFUND_CLAUDE_SCREEN, awaiting: "Bash" }),
     new MockTerminal(store, REFUND_SESSION_ID, "codex", "8a4d0b6e-codex", 1),
   ];
   for (const terminal of seeded) terminals.set(terminal.info.id, terminal);
@@ -183,11 +224,11 @@ export function createMockClient(): FledgeClient {
     async createSession(request) {
       await latency();
       checkFolder(request.workspaceRoot);
-      const task = request.workspaceRoot.toLowerCase().includes("no-task") ? null : ORDERS_TASK;
+      const task = taskAt(request.workspaceRoot);
       const id = crypto.randomUUID();
       const log = new LogBuilder(id, Date.now());
       const title = request.title ?? task?.title ?? request.workspaceRoot.split(/[\\/]/).at(-1) ?? "Session";
-      log.push("session.start", "system", null, { title, workspaceRoot: request.workspaceRoot, provider: request.provider ?? null, model: null, task, headSha: "f00d123" });
+      log.push("session.start", "system", null, { title, workspaceRoot: request.workspaceRoot, provider: request.provider ?? null, model: null, task: task as unknown as Json, headSha: "f00d123" });
       const detail: SessionDetail = {
         id,
         title,
@@ -205,8 +246,9 @@ export function createMockClient(): FledgeClient {
         taskId: task?.id ?? null,
         taskTitle: task?.title ?? null,
         task,
+        branch: "main",
       };
-      store.sessions.set(id, { detail, log, before: { ...ORDERS_FILES }, files: { ...ORDERS_FILES }, changedBy: new Map(), lastChanged: new Map() });
+      store.sessions.set(id, { detail, log, before: { ...ORDERS_FILES }, files: { ...ORDERS_FILES }, changedBy: new Map(), lastChanged: new Map(), notes: [] });
       return detail;
     },
     async getSession(id) {
@@ -236,8 +278,100 @@ export function createMockClient(): FledgeClient {
     async getReport(id) {
       await wait(400);
       const mock = session(id);
-      const scored = scoreSession(mock.detail, mock.log.events);
-      return { ...scored, chain: { checked: mock.log.events.length, firstBrokenSeq: null }, generatedAt: new Date().toISOString() };
+      return reportFor(mock.detail, mock.log.events, mock.notes);
+    },
+    async inspectWorkspace(path) {
+      await latency();
+      const problem = folderProblem(path);
+      const exists = problem?.code !== "workspace_not_found";
+      const isGitRepo = exists && problem?.code !== "not_a_git_repo";
+      return {
+        path,
+        exists,
+        isGitRepo,
+        branch: isGitRepo ? (path.toLowerCase().includes("detached") ? null : "main") : null,
+        task: problem === null ? taskAt(path) : null,
+        problem,
+      };
+    },
+    async listLibraryTasks() {
+      await latency();
+      return { tasks: PRACTICE_TASKS, skipped: [] };
+    },
+    async createPracticeWorkspace(taskId) {
+      await wait(600);
+      const entry = PRACTICE_TASKS.find((candidate) => candidate.id === taskId) ?? fail("task_not_found", `No practice task ${taskId}.`, 404);
+      practiceCount += 1;
+      const workspaceRoot = `C:\\Users\\you\\Fledge\\practice\\${entry.id}-${practiceCount}`;
+      practice.set(workspaceRoot, entry.task);
+      return { taskId: entry.id, workspaceRoot };
+    },
+    async listNotes(id) {
+      await latency();
+      return { notes: [...session(id).notes] };
+    },
+    async addNote(id, { text, seq }) {
+      await latency();
+      const mock = session(id);
+      const trimmed = text.trim();
+      if (trimmed === "" || trimmed.length > NOTE_MAX_CHARS) fail("bad_request", "A note needs 1 to 2,000 characters.");
+      if (seq != null && !mock.log.events.some((event) => event.seq === seq)) fail("bad_request", `Event ${seq} is not in this session.`);
+      const now = new Date().toISOString();
+      const note: CandidateNote = { id: crypto.randomUUID(), sessionId: id, seq: seq ?? null, text: trimmed, createdAt: now, updatedAt: now };
+      mock.notes.push(note);
+      return note;
+    },
+    async updateNote(id, noteId, request) {
+      await latency();
+      const mock = session(id);
+      const index = mock.notes.findIndex((note) => note.id === noteId);
+      if (index < 0) fail("note_not_found", "That note was already deleted.", 404);
+      const current = mock.notes[index]!;
+      const note: CandidateNote = {
+        ...current,
+        text: request.text?.trim() ?? current.text,
+        seq: request.seq === undefined ? current.seq : request.seq,
+        updatedAt: new Date().toISOString(),
+      };
+      mock.notes[index] = note;
+      return note;
+    },
+    async deleteNote(id, noteId) {
+      await latency();
+      const mock = session(id);
+      const note = mock.notes.find((candidate) => candidate.id === noteId) ?? fail("note_not_found", "That note was already deleted.", 404);
+      mock.notes = mock.notes.filter((candidate) => candidate.id !== noteId);
+      return note;
+    },
+    async getBundle(id) {
+      await wait(300);
+      const mock = session(id);
+      const events = mock.log.events;
+      return {
+        format: "fledge.bundle",
+        formatVersion: 1,
+        exportedAt: new Date().toISOString(),
+        session: mock.detail,
+        events,
+        report: reportFor(mock.detail, events, mock.notes),
+        notes: [...mock.notes],
+        headHash: events.at(-1)?.hash ?? null,
+      };
+    },
+    async inspectBundle(bundle) {
+      await wait(500);
+      if (!isBundle(bundle)) fail("invalid_bundle", "Not a Fledge bundle.");
+      const valid = bundle as ReportBundle;
+      const chain = checkMockChain(valid.events, valid.headHash);
+      const fresh = { ...reportFor(valid.session, valid.events, valid.notes), chain };
+      return {
+        verified: { chainOk: chain.firstBrokenSeq === null, firstBrokenSeq: chain.firstBrokenSeq, checked: chain.checked, reportMatches: sameReport(fresh, valid.report) },
+        session: valid.session,
+        report: fresh,
+        events: valid.events,
+        notes: valid.notes,
+        bundledScoringVersion: valid.report.scoringVersion,
+      };
     },
     async getTools() {
       await latency();
@@ -285,7 +419,7 @@ export function createMockClient(): FledgeClient {
       const count = [...terminals.values()].filter((terminal) => terminal.info.sessionId === id && terminal.info.kind === request.kind).length + 1;
       const terminal = new MockTerminal(store, id, request.kind, crypto.randomUUID(), count);
       terminals.set(terminal.info.id, terminal);
-      store.append(id, "tool.call", "user", null, { itemId: null, tool: `launch:${request.kind}`, kind: "other", input: {} });
+      store.append(id, "tool.call", "user", null, { itemId: null, tool: `launch:${request.kind}`, kind: "other", input: {}, terminalId: terminal.info.id });
       return terminal.info;
     },
     async killTerminal(_id, terminalId) {

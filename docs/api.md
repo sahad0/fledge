@@ -23,6 +23,13 @@ Paths inside a workspace are relative with forward slashes (`src/cart.js`).
 Fledge is running. Open http://localhost:5173/#token=<UI token>
 ```
 
+The `fledge` command (`pnpm start` from the repo, which builds `apps/web` first when needed)
+listens on 4317 or the next free port (`--port <n>` sets the first port tried), serves the built
+UI and opens it in an Edge or Chrome app window (`--app=`), else the default browser; `--no-open`
+skips that. The browser is given a one-use `/launch/<code>` link (valid two minutes) that answers
+with a page moving on to `/#token=…`, so the token never sits on a browser command line that other
+local processes can read. A used or expired launch link answers 404.
+
 The token is in the URL fragment, so it never reaches a server log. The UI should read
 `location.hash`, keep the token (sessionStorage), remove it from the address bar with
 `history.replaceState`, and send it on every request. A 401 means the server restarted and issued
@@ -60,13 +67,13 @@ Every non-2xx response has this body:
 
 | Status | Codes |
 | --- | --- |
-| 400 | `bad_request`, `workspace_not_found`, `not_a_git_repo`, `invalid_task`, `no_task`, `no_test_command`, `path_outside_workspace`, `tool_not_installed` |
+| 400 | `bad_request`, `workspace_not_found`, `not_a_git_repo`, `invalid_task`, `no_task`, `no_test_command`, `path_outside_workspace`, `tool_not_installed`, `invalid_bundle` |
 | 401 | `unauthorized` |
 | 403 | `forbidden` (Host or Origin) |
-| 404 | `not_found`, `session_not_found`, `file_not_found`, `terminal_not_found` |
+| 404 | `not_found`, `session_not_found`, `file_not_found`, `terminal_not_found`, `task_not_found`, `note_not_found` |
 | 405 | `method_not_allowed` |
 | 409 | `session_ended` (writes, tests and terminals on an ended session) |
-| 413 | `payload_too_large` (8 MB API bodies), `file_too_large` (files over 1 MB) |
+| 413 | `payload_too_large` (8 MB API bodies, 20 MB for `POST /api/bundles/inspect`), `file_too_large` (files over 1 MB) |
 | 500 | `internal` |
 
 ## Routes
@@ -75,9 +82,12 @@ Every non-2xx response has this body:
 
 - `GET /api/health` (no token) → `HealthResponse` `{ ok: true, name: "fledge", version, apiVersion: 1 }`
 - `GET /api/tools` → `{ tools: ToolInfo[] }`, one per terminal kind in the order `claude`,
-  `codex`, `gemini`, `shell`: `{ kind, label, installed, version, recorded }`. `version` is the
-  first line of `<tool> --version` or null; `recorded` says whether Fledge records the tool's
-  actions (only Claude Code today). Cached for one minute.
+  `codex`, `gemini`, `shell`: `{ kind, label, installed, version, recorded, installCommand,
+  installUrl }`. `version` is the first line of `<tool> --version` or null; `recorded` says
+  whether Fledge records the tool's actions (only Claude Code today). For a tool that is not
+  installed, `installCommand` is the official install command as text (Fledge never runs it) and
+  `installUrl` its official install page; both are null when the tool is installed. Cached for
+  one minute.
 - `GET /api/mcp` → `{ url, token, tools }` for configuring an outside MCP client.
 
 ### Sessions
@@ -89,7 +99,8 @@ Every non-2xx response has this body:
   Errors: `workspace_not_found`, `not_a_git_repo` (with a message telling the user to run
   `git init`), `invalid_task`.
 - `GET /api/sessions?limit=50` → `{ sessions: SessionSummary[] }`, newest first, limit 1 to 500.
-- `GET /api/sessions/:id` → `SessionDetail` (a `SessionSummary` plus `task`).
+- `GET /api/sessions/:id` → `SessionDetail` (a `SessionSummary` plus `task` and `branch`, the
+  branch checked out at session start, null on a detached HEAD).
 - `POST /api/sessions/:id/end` → `SessionDetail`. Runs a final ground-truth pass, kills the
   session's terminals and appends `session.end`. Ending twice returns the ended session.
 - `GET /api/sessions/:id/task` → `{ task: Task | null }`.
@@ -103,7 +114,65 @@ Every non-2xx response has this body:
 (`recording` | `ended`), `eventCount`, `lastSeq`, `hasGap`, `startHeadSha`, `taskId`, `taskTitle`.
 A time-limit countdown can use `task.timeLimitMinutes` from `createdAt` or `firstActivityAt`.
 
-`Task`: `{ id, title, instructions, checklist: string[], testCommand: string | null, timeLimitMinutes: number | null }`.
+`Task`: `{ id, title, instructions, summary, kind, difficulty, stack, checklist: string[],
+testCommand: string | null, timeLimitMinutes: number | null }`. `summary` (one line), `kind`
+(`feature` | `bugfix` | `review` | `debug`), `difficulty` (`easy` | `medium` | `hard`) and `stack`
+are optional in `fledge.task.json` and null when absent, also for sessions recorded before these
+fields existed. In the file, `stack` may be a string or a list of strings; `Task.stack` is always
+one string, a list joined with `", "` (`["JavaScript", "Node.js"]` becomes `"JavaScript, Node.js"`).
+
+### Workspaces and practice tasks
+
+- `POST /api/workspaces/inspect` `{ path }` → `InspectWorkspaceResponse` `{ path, exists,
+  isGitRepo, branch, task, problem }`: a preview of what `POST /api/sessions` would do with that
+  folder, without creating anything. `problem` is null when a session can start there, otherwise
+  `{ code, message, details? }` with the code session creation would answer:
+  `workspace_not_found`, `not_a_git_repo` or `invalid_task` (`details` holds the zod issues). The
+  response is 200 in all three cases; only a malformed body is a 400. `task` is null when the
+  folder has no task file or an invalid one.
+- `GET /api/tasks/library` → `{ tasks: LibraryTask[], skipped }`. Lists the practice tasks bundled
+  under `examples/tasks/*/fledge.task.json`, sorted by folder: `{ id, folder, task }` with `id` the
+  task's own id. Folders with a missing or invalid task file are left out of `tasks` and listed in
+  `skipped` as `{ folder, reason }`; a duplicate id keeps the first folder.
+- `POST /api/tasks/library/:id/workspaces` (no body) → 201 `{ taskId, workspaceRoot }`. Copies the
+  task folder to `~/Fledge/practice/<task-id>-<timestamp>` (`FLEDGE_PRACTICE_DIR` overrides the
+  parent folder), runs `git init` and makes one commit, so `workspaceRoot` can go straight into
+  `POST /api/sessions`. Writes nothing outside that folder. 404 `task_not_found`.
+
+### Candidate notes
+
+The candidate's own notes on their session, while it records or after it ended. Notes live in
+their own table, not in the event log, so they can change and are not covered by the hash chain.
+`CandidateNote`: `{ id, sessionId, seq, text, createdAt, updatedAt }`; `seq` ties a note to an
+event, null for the whole session. `text` is trimmed, 1 to 2,000 characters.
+
+- `GET /api/sessions/:id/notes` → `{ notes: CandidateNote[] }`, oldest first.
+- `POST /api/sessions/:id/notes` `{ text, seq? }` → 201 `CandidateNote`. A `seq` that is not an
+  event of the session is a `bad_request`.
+- `PATCH /api/sessions/:id/notes/:noteId` `{ text?, seq? }` → `CandidateNote`; omitted fields are
+  kept, `seq: null` detaches the note. 404 `note_not_found`.
+- `DELETE /api/sessions/:id/notes/:noteId` → the deleted `CandidateNote`. 404 `note_not_found`.
+
+### Report bundles (export and verification)
+
+- `GET /api/sessions/:id/bundle` → `ReportBundle` `{ format: "fledge.bundle", formatVersion: 1,
+  exportedAt, session: SessionDetail, events: FledgeEvent[], report: Report, notes, headHash }`:
+  one JSON document holding the session (summary, task, branch), every event in seq order, the
+  report, the notes and the hash of the last event. Sent with
+  `content-disposition: attachment; filename="fledge-<task or session>-<date>.fledge.json"`.
+- `POST /api/bundles/inspect` with a `ReportBundle` as the body (up to 20 MB) →
+  `InspectBundleResponse` `{ verified: { chainOk, firstBrokenSeq, checked, reportMatches },
+  session, report, events, notes, bundledScoringVersion }`. Stores nothing. The server re-hashes
+  the bundled events (seqs from 0, each `prev` the previous `hash`, each `hash` recomputed, every
+  event of the bundled session) and checks `headHash` is the last event's hash; a `headHash`
+  mismatch alone reports `firstBrokenSeq` as the last seq. It then recomputes the report from the
+  bundled events with its own scoring code and returns that report (with the bundled notes);
+  `reportMatches` compares it with the bundled report on scoring version, overall score, band,
+  evidence, skills, metrics, key moments and tool use. A bundle from another scoring version never
+  matches; `bundledScoringVersion` says which version made it. Errors: 400 `invalid_bundle` (not
+  JSON or not a bundle; `details` holds zod issues), 413 `payload_too_large` over 20 MB.
+  A verified chain shows the log was not edited after it was written; it cannot show the log was
+  not fabricated, since it is recorded on the candidate's machine (`selfRecorded`).
 
 ### Files (built-in editor)
 
@@ -143,7 +212,8 @@ a server restart ends them.
   → 201 `TerminalInfo` `{ id, sessionId, kind, title, pid, cols, rows, status, exitCode, createdAt }`.
   Defaults 120 x 32. `claude` runs `claude --settings <file>` with Fledge's recording hooks (no user
   or project Claude config is touched); `shell` runs PowerShell on Windows (pwsh if installed) or
-  `$SHELL` elsewhere. Records a `tool.call` with `tool: "launch:<kind>"`, source `user`.
+  `$SHELL` elsewhere. Records a `tool.call` with `tool: "launch:<kind>"`, source `user` and
+  `data.terminalId` set to the new terminal's id.
   Errors: `tool_not_installed`, `session_ended`.
 - `GET /api/sessions/:id/terminals` → `{ terminals: TerminalInfo[] }`.
 - `DELETE /api/sessions/:id/terminals/:terminalId` → `TerminalInfo`; kills the process.
@@ -206,16 +276,30 @@ For a timeline: `tool.call` with `kind: "approval"` is a permission prompt; `too
 `tool` starting `launch:` is the user opening a terminal; `tool.result.approval.latencyMs` is how
 long the user took to approve. Events with the same `itemId` belong to one tool use.
 
+**Terminal attribution.** Events recorded from a Claude terminal's hooks, and every `launch:`
+`tool.call`, carry `data.terminalId`: the `TerminalInfo.id` of the terminal that produced them, so
+a UI can show each agent tab's own state. Events from elsewhere (the editor, the app's test
+button, MCP, the recorder's own git and file checks, and sessions recorded before this field)
+have no `terminalId`.
+
 ## Report
 
-`GET /api/sessions/:id/report` returns `Report`: `session`, `scoringVersion`, `overallScore`
-(0 to 100 or null), `band` (`strong` | `good` | `borderline` | `weak` | null), `skills` (six, in
+`GET /api/sessions/:id/report` returns `Report`: `session`, `scoringVersion` (`0.3.0`),
+`overallScore` (0 to 100 or null), `band` (`strong` | `good` | `borderline` | `weak` | null),
+`evidence` (`{ sufficient, reasons: string[] }`), `notes` (`CandidateNote[]`), `skills` (six, in
 display order, each `{ key, label, score | null, weight, evidence[] }`), `metrics` (`{ key, label,
 value, unit: "count" | "percent" | "seconds" | "boolean", detail }`), `keyMoments` (`{ seq, ts,
 kind: "strength" | "concern" | "neutral", title, detail }`, link them to events by `seq`),
 `toolUse` (`{ label, share }`), `chain` (`{ checked, firstBrokenSeq }`), `selfRecorded: true`
 and `generatedAt`. A null score means the session gave nothing to measure it by; the overall
 score needs at least two measured skills. `code_quality` is always null for now.
+
+**Minimum evidence.** A session too thin to judge gets no overall score: `evidence.sufficient` is
+false and `overallScore` and `band` are null, while skills, metrics and key moments are still
+returned. It is insufficient when it has fewer than 2 prompts, under 5 minutes between the first
+and the last activity (events other than `session.start` and `session.end`), or no file edits at
+all, by an agent or by hand. Each failed rule adds one plain sentence to `evidence.reasons`. The
+thresholds live in `packages/core/src/analysis/calibration.ts`.
 
 ## Claude Code hooks
 

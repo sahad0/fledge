@@ -1,0 +1,25 @@
+import type { InspectBundleResponse, ReportBundle } from "@fledge/core";
+
+import type { FledgeClient } from "../api/client.ts";
+
+export type SampleBundle = "verified" | "altered";
+
+/**
+ * Mock mode's stand-ins for a file picked from disk: the ended sample exported as a bundle, either
+ * as is or with one test result rewritten and the score raised, the way someone might doctor a file.
+ */
+export async function inspectSampleBundle(client: FledgeClient, kind: SampleBundle): Promise<InspectBundleResponse> {
+  const { sessions } = await client.listSessions();
+  const ended = sessions.find((session) => session.title === "Fix cart total rounding") ?? sessions.find((session) => session.status === "ended");
+  if (ended === undefined) throw new Error("The sample data has no ended session.");
+  const bundle: ReportBundle = await client.getBundle(ended.id);
+  if (kind === "verified") return client.inspectBundle(bundle);
+
+  const target = bundle.events.find((event) => event.type === "test.run" && event.data.ok === false) ?? bundle.events[Math.floor(bundle.events.length / 2)]!;
+  const altered: ReportBundle = {
+    ...bundle,
+    events: bundle.events.map((event) => (event.seq === target.seq ? { ...event, data: { ...event.data, ok: true, failed: 0 } } : event)),
+    report: { ...bundle.report, overallScore: Math.min(100, (bundle.report.overallScore ?? 60) + 14), band: "strong" },
+  };
+  return client.inspectBundle(JSON.parse(JSON.stringify(altered)));
+}

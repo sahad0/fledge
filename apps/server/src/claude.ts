@@ -148,6 +148,8 @@ export interface HookContext {
   readonly workspaceRoot: string;
   readonly ts: string;
   readonly approvals: ApprovalTracker;
+  /** The Fledge terminal whose Claude posted the hook; added to every event as `terminalId`. */
+  readonly terminalId?: string | null;
 }
 
 function hunksFrom(value: unknown): DiffHunk[] | null {
@@ -237,6 +239,13 @@ function keyFor(ctx: HookContext, kind: string, id: string | undefined, payload:
 
 /** The events one Claude Code hook call records. Null for hook events Fledge does not record. */
 export function planClaudeHook(payload: ClaudeHookPayload, ctx: HookContext): HookPlan | null {
+  const plan = planEvents(payload, ctx);
+  const terminalId = ctx.terminalId ?? null;
+  if (plan === null || terminalId === null) return plan;
+  return { ...plan, events: plan.events.map((event) => ({ ...event, data: { ...event.data, terminalId } })) };
+}
+
+function planEvents(payload: ClaudeHookPayload, ctx: HookContext): HookPlan | null {
   const base = { session: ctx.sessionId, ts: ctx.ts, provider: PROVIDER } as const;
   const atMs = Date.parse(ctx.ts);
   const tool = payload.tool_name ?? "unknown";

@@ -80,7 +80,8 @@ export interface EventDataByType {
   "session.end": { reason: string };
   "prompt.submitted": { itemId: string | null; text: string; chars: number; intent: string };
   "agent.response": { itemId: string | null; text: string; chars: number; phase: string | null };
-  "tool.call": { itemId: string | null; tool: string; kind: ToolKind; input: Json };
+  /** `terminalId`: the Fledge terminal that produced the call (launches and Claude hooks). */
+  "tool.call": { itemId: string | null; tool: string; kind: ToolKind; input: Json; terminalId?: string };
   "tool.result": {
     itemId: string | null;
     tool: string;

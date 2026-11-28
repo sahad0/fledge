@@ -55,7 +55,23 @@ const SCHEMA = `
     content BLOB,
     PRIMARY KEY (session, kind, path)
   ) WITHOUT ROWID;
+
+  -- The candidate's own notes. Outside the hash chain on purpose: they can be edited and deleted.
+  CREATE TABLE IF NOT EXISTS notes (
+    id TEXT PRIMARY KEY,
+    session TEXT NOT NULL REFERENCES sessions (id),
+    seq INTEGER,
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS notes_by_session ON notes (session, created_at);
 `;
+
+/** Columns added after the first release, for databases created before them. */
+const ADDED_COLUMNS: ReadonlyArray<{ table: string; column: string; type: string }> = [
+  { table: "sessions", column: "branch", type: "TEXT" },
+];
 
 export function openDatabase(file: string): DatabaseSync {
   if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
@@ -64,6 +80,12 @@ export function openDatabase(file: string): DatabaseSync {
   db.exec("PRAGMA busy_timeout = 5000;");
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA);
+  for (const { table, column, type } of ADDED_COLUMNS) {
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+    if (!columns.some((entry) => entry.name === column)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+    }
+  }
   return db;
 }
 

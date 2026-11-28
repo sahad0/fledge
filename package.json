@@ -11,6 +11,7 @@
     "node": ">=26"
   },
   "scripts": {
+    "start": "node scripts/start.ts",
     "dev:server": "pnpm --filter @fledge/server dev",
     "dev:web": "pnpm --filter @fledge/web dev",
     "test": "vitest run",

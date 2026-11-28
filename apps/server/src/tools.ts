@@ -8,20 +8,43 @@ import { childEnv } from "./config.ts";
 
 const isWindows = process.platform === "win32";
 
-interface ToolSpec {
+export interface ToolSpec {
   readonly kind: TerminalKind;
   readonly label: string;
   readonly executable: string | null;
   readonly recorded: boolean;
+  /** The vendor's documented install command and page, shown to the user; Fledge never runs it. */
+  readonly install: { readonly command: string; readonly url: string } | null;
 }
 
 export const TOOL_SPECS: ReadonlyArray<ToolSpec> = [
-  { kind: "claude", label: "Claude Code", executable: "claude", recorded: true },
+  {
+    kind: "claude",
+    label: "Claude Code",
+    executable: "claude",
+    recorded: true,
+    install: {
+      command: "npm install -g @anthropic-ai/claude-code",
+      url: "https://code.claude.com/docs/en/setup",
+    },
+  },
   // Codex and Gemini run in a terminal but their actions are not recorded yet: only the launch,
   // ground-truth file changes and commits are.
-  { kind: "codex", label: "Codex CLI", executable: "codex", recorded: false },
-  { kind: "gemini", label: "Gemini CLI", executable: "gemini", recorded: false },
-  { kind: "shell", label: "Shell", executable: null, recorded: false },
+  {
+    kind: "codex",
+    label: "Codex CLI",
+    executable: "codex",
+    recorded: false,
+    install: { command: "npm install -g @openai/codex", url: "https://github.com/openai/codex" },
+  },
+  {
+    kind: "gemini",
+    label: "Gemini CLI",
+    executable: "gemini",
+    recorded: false,
+    install: { command: "npm install -g @google/gemini-cli", url: "https://github.com/google-gemini/gemini-cli" },
+  },
+  { kind: "shell", label: "Shell", executable: null, recorded: false, install: null },
 ];
 
 /** Looks a command up on PATH the way the shell would, including PATHEXT on Windows. */
@@ -94,6 +117,18 @@ function probeVersion(executable: string): Promise<string | null> {
   });
 }
 
+export function toolInfo(spec: ToolSpec, installed: boolean, version: string | null): ToolInfo {
+  return {
+    kind: spec.kind,
+    label: spec.label,
+    installed,
+    version,
+    recorded: spec.recorded,
+    installCommand: installed ? null : (spec.install?.command ?? null),
+    installUrl: installed ? null : (spec.install?.url ?? null),
+  };
+}
+
 let cache: { at: number; tools: ToolInfo[] } | null = null;
 const CACHE_MS = 60_000;
 
@@ -103,17 +138,11 @@ export async function detectTools(): Promise<ToolInfo[]> {
   const tools = await Promise.all(
     TOOL_SPECS.map(async (spec): Promise<ToolInfo> => {
       if (spec.executable === null) {
-        return { kind: spec.kind, label: spec.label, installed: true, version: null, recorded: spec.recorded };
+        return toolInfo(spec, true, null);
       }
       const path = findExecutable(spec.executable);
       const version = path === null ? null : await probeVersion(path);
-      return {
-        kind: spec.kind,
-        label: spec.label,
-        installed: path !== null,
-        version,
-        recorded: spec.recorded,
-      };
+      return toolInfo(spec, path !== null, version);
     }),
   );
   cache = { at: Date.now(), tools };

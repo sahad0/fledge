@@ -1,6 +1,13 @@
-import type { Band, Metric, Report, SkillScore } from "@fledge/core";
+import type { Band, BundleVerification, EvidenceCheck, Metric, Report, SkillScore } from "@fledge/core";
 
-import { formatDuration } from "./format.ts";
+import { formatDuration, plural } from "./format.ts";
+
+export const TOO_LITTLE_EVIDENCE = "Too little evidence to assess this session.";
+
+/** The report's evidence verdict; a report saved before the field existed counts as sufficient. */
+export function evidenceOf(report: { readonly evidence?: EvidenceCheck | undefined }): EvidenceCheck {
+  return report.evidence ?? { sufficient: true, reasons: [] };
+}
 
 export const BAND_LABELS: Record<Band, string> = {
   strong: "Strong",
@@ -22,7 +29,8 @@ function inSentence(label: string): string {
  * The report's one-sentence finding: the one or two strongest measured skills and the weakest.
  * "Strong on verification and AI steering; weakest on problem solving."
  */
-export function headline(report: Pick<Report, "overallScore" | "skills">): string {
+export function headline(report: Pick<Report, "overallScore" | "skills"> & { readonly evidence?: EvidenceCheck }): string {
+  if (!evidenceOf(report).sufficient) return TOO_LITTLE_EVIDENCE;
   const measured = report.skills
     .filter((skill): skill is SkillScore & { score: number } => skill.score !== null)
     .map((skill, index) => ({ ...skill, index }))
@@ -59,15 +67,48 @@ export function formatMetricValue(metric: Metric): string {
   }
 }
 
-/** "fledge-report-add-a-refund-endpoint-2026-11-28.json" */
-export function reportFileName(report: Pick<Report, "session" | "generatedAt">): string {
-  const slug = report.session.title
+const pad = (value: number) => String(value).padStart(2, "0");
+
+/** "fledge-add-a-refund-endpoint-2026-11-28.fledge.json", as the server names it in content-disposition. */
+export function bundleFileName(title: string, startedAt: string): string {
+  const slug = title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 60);
-  const day = report.generatedAt.slice(0, 10);
-  return `fledge-report-${slug || "session"}-${day}.json`;
+  const date = new Date(startedAt);
+  const day = Number.isFinite(date.getTime()) ? `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` : "undated";
+  return `fledge-${slug || "session"}-${day}.fledge.json`;
+}
+
+export interface VerificationLine {
+  readonly tone: "ok" | "warning";
+  readonly text: string;
+}
+
+/** What the shared report says at the top about the file it was opened from, most serious first. */
+export function verificationLines(verified: BundleVerification, versions?: { bundled: string; current: string }): VerificationLine[] {
+  const lines: VerificationLine[] = [];
+  if (!verified.chainOk) {
+    lines.push({
+      tone: "warning",
+      text:
+        verified.firstBrokenSeq === null
+          ? "The log in this file has been altered. Do not rely on it."
+          : `The log in this file was altered at event ${verified.firstBrokenSeq}. Nothing from that event on can be trusted.`,
+    });
+  }
+  if (!verified.reportMatches) {
+    const otherVersion = versions !== undefined && versions.bundled !== versions.current;
+    lines.push({
+      tone: "warning",
+      text: otherVersion
+        ? `The report saved in this file was scored by version ${versions.bundled}; the one below is computed fresh from its log by version ${versions.current}.`
+        : "The report saved in this file does not match one computed fresh from its log. The one below is the fresh one.",
+    });
+  }
+  if (lines.length === 0) lines.push({ tone: "ok", text: `Log intact, ${plural(verified.checked, "event")} checked.` });
+  return lines;
 }
 
 export function downloadJson(fileName: string, value: unknown): void {

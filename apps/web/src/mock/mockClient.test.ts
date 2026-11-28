@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { agentState } from "../lib/agentState.ts";
-import { headline } from "../lib/report.ts";
+import { headline, TOO_LITTLE_EVIDENCE } from "../lib/report.ts";
 import { createMockClient } from "./mockClient.ts";
+import { REFUND_CLAUDE_TERMINAL } from "./refundScenario.ts";
+import { inspectSampleBundle } from "./sampleBundles.ts";
 
 // Mock mode is how the UI gets reviewed without a server, so its sample data must stay coherent.
 describe("mock client", () => {
@@ -34,7 +36,8 @@ describe("mock client", () => {
     const { sessions } = await client.listSessions();
     const live = sessions.find((session) => session.status === "recording")!;
     const events = (await client.getEvents(live.id, -1, 2000)).events;
-    expect(agentState(events, "claude")).toBe("needs_answer");
+    expect(agentState(events, REFUND_CLAUDE_TERMINAL)).toBe("needs_answer");
+    expect((await client.getSession(live.id)).branch).toBe("feature/refunds");
     expect(events.some((event) => event.type === "file.edit" && event.data.actor === "human")).toBe(true);
     const tests = events.filter((event) => event.type === "test.run").map((event) => event.data.ok);
     expect(tests.indexOf(false)).toBeLessThan(tests.lastIndexOf(true));
@@ -42,8 +45,47 @@ describe("mock client", () => {
 
     const spike = sessions.find((session) => session.title === "Try the parser")!;
     const report = await client.getReport(spike.id);
-    expect(headline(report)).toBe("Too little activity to assess.");
-    expect(report.skills.find((skill) => skill.key === "code_quality")?.score).toBeNull();
+    expect(report.evidence.sufficient).toBe(false);
+    expect(report.evidence.reasons.length).toBeGreaterThan(0);
+    expect(report.overallScore).toBeNull();
+    expect(headline(report)).toBe(TOO_LITTLE_EVIDENCE);
+
+    const tools = (await client.getTools()).tools;
+    const missing = tools.find((tool) => !tool.installed);
+    expect(missing?.installCommand).toBeTruthy();
+    expect(missing?.installUrl).toMatch(/^https:\/\//);
+  });
+
+  it("lists practice tasks and starts a session on a fresh practice workspace", async () => {
+    const client = createMockClient();
+    const { tasks } = await client.listLibraryTasks();
+    expect(tasks.length).toBeGreaterThanOrEqual(3);
+    const { workspaceRoot } = await client.createPracticeWorkspace(tasks[0]!.id);
+    const preview = await client.inspectWorkspace(workspaceRoot);
+    expect(preview.problem).toBeNull();
+    expect(preview.task?.id).toBe(tasks[0]!.id);
+    const session = await client.createSession({ workspaceRoot });
+    expect(session.task?.title).toBe(tasks[0]!.task.title);
+    expect((await client.inspectWorkspace("C:\\code\\not-git")).problem?.code).toBe("not_a_git_repo");
+  });
+
+  it("keeps notes and verifies exported bundles, catching an altered one", async () => {
+    const client = createMockClient();
+    const ended = (await client.listSessions()).sessions.find((session) => session.title === "Fix cart total rounding")!;
+    expect((await client.listNotes(ended.id)).notes.length).toBe(2);
+    const added = await client.addNote(ended.id, { text: "  A note.  ", seq: 3 });
+    expect(added.text).toBe("A note.");
+    expect((await client.updateNote(ended.id, added.id, { text: "Changed." })).text).toBe("Changed.");
+    await client.deleteNote(ended.id, added.id);
+    expect((await client.getReport(ended.id)).notes.length).toBe(2);
+
+    const verified = await inspectSampleBundle(client, "verified");
+    expect(verified.verified).toMatchObject({ chainOk: true, firstBrokenSeq: null, reportMatches: true });
+    expect(verified.notes.length).toBe(2);
+    const altered = await inspectSampleBundle(client, "altered");
+    expect(altered.verified.chainOk).toBe(false);
+    expect(altered.verified.firstBrokenSeq).not.toBeNull();
+    expect(altered.verified.reportMatches).toBe(false);
   });
 
   it("shows changes for the recording session and records a saved edit", async () => {

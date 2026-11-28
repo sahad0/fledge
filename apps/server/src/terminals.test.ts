@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { userPromptSubmit } from "./test/claudeFixtures.ts";
 import { demoWorkspace, openSocket, startTestServer, type TestServer } from "./test/helpers.ts";
 
 const LEAK_PROBE = "fledge-should-never-leak";
@@ -13,7 +14,7 @@ describe("terminals", () => {
     // The server process holds a FLEDGE_* secret in its env; children must not inherit it.
     process.env.FLEDGE_MCP_TOKEN = LEAK_PROBE;
     t = await startTestServer();
-    const workspace = demoWorkspace(t.dir);
+    const workspace = await demoWorkspace(t.dir);
     sessionId = (await t.api("POST", "/api/sessions", { workspaceRoot: workspace })).json.id;
   });
   afterAll(async () => {
@@ -30,6 +31,13 @@ describe("terminals", () => {
     for (const tool of json.tools) {
       expect(typeof tool.installed).toBe("boolean");
       if (!tool.installed) expect(tool.version).toBeNull();
+      // Install hints only for what is missing, and never for the built-in shell.
+      if (tool.installed) {
+        expect(tool).toMatchObject({ installCommand: null, installUrl: null });
+      } else {
+        expect(tool.installCommand).toMatch(/^npm install -g /);
+        expect(tool.installUrl).toMatch(/^https:\/\//);
+      }
     }
   });
 
@@ -73,7 +81,29 @@ describe("terminals", () => {
 
     const { json: page } = await t.api("GET", `/api/sessions/${sessionId}/events`);
     const launch = page.events.find((event: any) => event.type === "tool.call");
-    expect(launch).toMatchObject({ source: "user", data: { tool: "launch:shell", itemId: terminal.id } });
+    expect(launch).toMatchObject({
+      source: "user",
+      data: { tool: "launch:shell", itemId: terminal.id, terminalId: terminal.id },
+    });
+
+    // Hooks posted to a terminal's own URL carry its id; an unknown terminal id is dropped.
+    const token = t.server.service.store.hookToken(sessionId);
+    const post = (suffix: string, prompt: string, promptId: string) =>
+      fetch(`${t.server.origin}/hooks/claude/${token}${suffix}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(userPromptSubmit(t.dir, prompt, promptId)),
+      });
+    expect((await post(`/${terminal.id}`, "from the terminal", "p-term")).status).toBe(204);
+    expect((await post("/not-a-terminal", "from nowhere", "p-none")).status).toBe(204);
+    expect((await post("", "old-style url", "p-old")).status).toBe(204);
+    const { json: after } = await t.api("GET", `/api/sessions/${sessionId}/events`);
+    const prompts = after.events.filter((event: any) => event.type === "prompt.submitted");
+    expect(prompts.map((event: any) => [event.data.text, event.data.terminalId ?? null])).toEqual([
+      ["from the terminal", terminal.id],
+      ["from nowhere", null],
+      ["old-style url", null],
+    ]);
 
     const killed = await t.api("DELETE", `/api/sessions/${sessionId}/terminals/${terminal.id}`);
     expect(killed.status).toBe(200);

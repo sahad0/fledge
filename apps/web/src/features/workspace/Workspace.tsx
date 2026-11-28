@@ -177,7 +177,7 @@ export function Workspace({ session }: { session: SessionDetail }) {
         <AgentArea sessionId={session.id} width={Math.min(agentWidth, agentMax)} events={stream.recent} eventCount={stream.count} />
       </main>
       <TestResultPanel state={tests} command={session.task?.testCommand ?? null} onClose={() => setTests({ kind: "idle" })} />
-      <StatusBar count={stream.count} lastTest={stream.lastTest} unsaved={unsaved} />
+      <StatusBar count={stream.count} lastTest={stream.lastTest} unsaved={unsaved} branch={session.branch} />
       <Dialog
         open={confirmClose !== null}
         onClose={() => setConfirmClose(null)}

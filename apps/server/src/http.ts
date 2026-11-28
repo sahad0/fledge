@@ -6,8 +6,12 @@ import { extname, join, normalize, relative } from "node:path";
 
 import {
   API_VERSION,
+  BUNDLE_MAX_BYTES,
+  CreateNoteRequest,
   CreateSessionRequest,
   CreateTerminalRequest,
+  InspectWorkspaceRequest,
+  UpdateNoteRequest,
   WriteFileRequest,
   type ApiErrorBody,
   type ChainVerification,
@@ -17,7 +21,9 @@ import {
 import type { z } from "zod";
 
 import type { ServerConfig } from "./config.ts";
+import { inspectBundle } from "./bundle.ts";
 import { ApiError } from "./errors.ts";
+import { createPracticeWorkspace, listLibrary } from "./library.ts";
 import { MCP_TOOL_NAMES } from "./mcp.ts";
 import type { FledgeService } from "./service.ts";
 import { detectTools } from "./tools.ts";
@@ -96,20 +102,34 @@ export function sendError(res: ServerResponse, error: unknown): void {
   sendJson(res, apiError.status, body);
 }
 
-export async function readBody(req: IncomingMessage, limit: number): Promise<unknown> {
+export async function readBody(
+  req: IncomingMessage,
+  limit: number,
+  errors: { tooLarge?: string; notJson?: ApiError } = {},
+): Promise<unknown> {
+  const declared = Number(req.headers["content-length"]);
+  const tooLarge = () =>
+    new ApiError(413, "payload_too_large", errors.tooLarge ?? `Request body over ${limit} bytes.`);
+  if (Number.isFinite(declared) && declared > limit) throw tooLarge();
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > limit) throw new ApiError(413, "payload_too_large", `Request body over ${limit} bytes.`);
+    if (size > limit) throw tooLarge();
     chunks.push(chunk);
   }
   if (size === 0) return undefined;
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(Buffer.concat(chunks).toString("utf8").replace(/^\uFEFF/, ""));
   } catch {
-    throw new ApiError(400, "bad_request", "Request body is not valid JSON.");
+    throw errors.notJson ?? new ApiError(400, "bad_request", "Request body is not valid JSON.");
   }
+}
+
+/** A file name for a downloaded bundle: letters, digits and dashes only. */
+function bundleFileName(title: string, createdAt: string): string {
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "session";
+  return `fledge-${slug}-${createdAt.slice(0, 10)}.fledge.json`;
 }
 
 function validate<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -179,12 +199,32 @@ async function serveStatic(config: ServerConfig, pathname: string, res: ServerRe
   res.end(await readFile(file));
 }
 
+/**
+ * Answers a one-use launch link with a page that moves on to the UI link, so the token reaches the
+ * browser in a response instead of on its command line.
+ */
+function sendLaunchPage(res: ServerResponse, target: string | null): void {
+  const body =
+    target === null
+      ? "<!doctype html><meta charset=utf-8><title>Fledge</title><p>This link has already been used or has expired. Open the link Fledge printed in its terminal.</p>"
+      : `<!doctype html><meta charset=utf-8><title>Fledge</title><script>location.replace(${JSON.stringify(target).replaceAll("<", "\\u003c")})</script>`;
+  res.writeHead(target === null ? 404 : 200, {
+    "content-type": "text/html; charset=utf-8",
+    "cache-control": "no-store",
+    "referrer-policy": "no-referrer",
+    "x-content-type-options": "nosniff",
+  });
+  res.end(body);
+}
+
 export function createRequestHandler(options: {
   readonly config: ServerConfig;
   readonly service: FledgeService;
   readonly secrets: Secrets;
   readonly getPort: () => number;
   readonly handleMcp: (req: IncomingMessage, res: ServerResponse) => Promise<void>;
+  /** The UI link for a one-use launch code; null when unknown, used or expired. */
+  readonly consumeLaunchCode?: (code: string) => string | null;
 }) {
   const { config, service, secrets } = options;
   const guard = makeRequestGuard(config, options.getPort);
@@ -226,6 +266,45 @@ export function createRequestHandler(options: {
     }),
     route("GET", "/api/sessions/:id/task", async ({ res, params }) => {
       sendJson(res, 200, { task: store.requireSession(params.id!).task });
+    }),
+    route("POST", "/api/workspaces/inspect", async ({ req, res }) => {
+      const body = validate(InspectWorkspaceRequest, await readBody(req, API_BODY_LIMIT));
+      sendJson(res, 200, await service.inspectWorkspace(body.path));
+    }),
+    route("GET", "/api/tasks/library", async ({ res }) => {
+      sendJson(res, 200, await listLibrary(config.tasksDir));
+    }),
+    route("POST", "/api/tasks/library/:id/workspaces", async ({ res, params }) => {
+      sendJson(res, 201, await createPracticeWorkspace(config.tasksDir, config.practiceDir, params.id!));
+    }),
+    route("GET", "/api/sessions/:id/notes", async ({ res, params }) => {
+      sendJson(res, 200, { notes: service.listNotes(params.id!) });
+    }),
+    route("POST", "/api/sessions/:id/notes", async ({ req, res, params }) => {
+      const body = validate(CreateNoteRequest, await readBody(req, API_BODY_LIMIT));
+      sendJson(res, 201, service.addNote(params.id!, body));
+    }),
+    route("PATCH", "/api/sessions/:id/notes/:noteId", async ({ req, res, params }) => {
+      const body = validate(UpdateNoteRequest, (await readBody(req, API_BODY_LIMIT)) ?? {});
+      sendJson(res, 200, service.updateNote(params.id!, params.noteId!, body));
+    }),
+    route("DELETE", "/api/sessions/:id/notes/:noteId", async ({ res, params }) => {
+      sendJson(res, 200, service.deleteNote(params.id!, params.noteId!));
+    }),
+    route("GET", "/api/sessions/:id/bundle", async ({ res, params }) => {
+      const bundle = service.bundle(params.id!);
+      res.setHeader(
+        "content-disposition",
+        `attachment; filename="${bundleFileName(bundle.session.taskId ?? bundle.session.title, bundle.session.createdAt)}"`,
+      );
+      sendJson(res, 200, bundle);
+    }),
+    route("POST", "/api/bundles/inspect", async ({ req, res }) => {
+      const body = await readBody(req, BUNDLE_MAX_BYTES, {
+        tooLarge: "This bundle is larger than 20 MB, the most Fledge opens.",
+        notJson: new ApiError(400, "invalid_bundle", "This file is not JSON, so it is not a Fledge report bundle."),
+      });
+      sendJson(res, 200, inspectBundle(body));
     }),
     route("GET", "/api/sessions/:id/files/tree", async ({ res, params }) => {
       sendJson(res, 200, await service.fileTree(params.id!));
@@ -286,16 +365,26 @@ export function createRequestHandler(options: {
         return;
       }
 
-      const hook = /^\/hooks\/claude\/([^/]+)$/.exec(pathname);
+      const hook = /^\/hooks\/claude\/([^/]+)(?:\/([^/]+))?$/.exec(pathname);
       if (hook !== null) {
         if (method !== "POST") throw new ApiError(405, "method_not_allowed", "Hooks are POST only.");
         const sessionId = store.sessionIdForHookToken(decodeURIComponent(hook[1]!));
         if (sessionId === null) throw new ApiError(404, "not_found", "Unknown hook token.");
+        // Only a terminal of this session counts; anything else records the hook unattributed.
+        const named = hook[2] === undefined ? null : terminals.get(decodeURIComponent(hook[2]));
+        const terminalId = named !== null && named.sessionId === sessionId ? named.id : null;
         const payload = await readBody(req, HOOK_BODY_LIMIT);
-        await recorder.handleClaudeHook(sessionId, payload);
+        await recorder.handleClaudeHook(sessionId, payload, terminalId);
         // An empty 2xx is "no decision": Claude Code carries on exactly as without the hook.
         res.writeHead(204);
         res.end();
+        return;
+      }
+
+      const launch = /^\/launch\/([^/]+)$/.exec(pathname);
+      if (launch !== null && method === "GET") {
+        const target = options.consumeLaunchCode?.(decodeURIComponent(launch[1]!)) ?? null;
+        sendLaunchPage(res, target);
         return;
       }
 

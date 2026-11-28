@@ -10,6 +10,7 @@ import { SignedOut } from "./SignedOut.tsx";
 
 const WorkspacePage = lazy(() => import("../features/workspace/WorkspacePage.tsx"));
 const ReportPage = lazy(() => import("../features/report/ReportPage.tsx"));
+const SharedReportPage = lazy(() => import("../features/report/SharedReportPage.tsx"));
 
 export function App({ client, signedOutReason }: { client: FledgeClient | null; signedOutReason: "missing" | "expired" }) {
   if (client === null) return <SignedOut reason={signedOutReason} />;
@@ -24,6 +25,7 @@ export function App({ client, signedOutReason }: { client: FledgeClient | null; 
                 <Route path="/" element={<HomePage />} />
                 <Route path="/sessions/:id" element={<WorkspacePage />} />
                 <Route path="/sessions/:id/report" element={<ReportPage />} />
+                <Route path="/shared/:key" element={<SharedReportPage />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>

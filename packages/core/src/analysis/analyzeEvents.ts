@@ -38,6 +38,8 @@ export interface Commit extends Anchor {
 export interface SessionAnalysis {
   /** From the first activity to the end; null before anything happened. */
   readonly durationSeconds: number | null;
+  /** From the first to the last activity, ignoring session.start and session.end; 0 when none. */
+  readonly activeSeconds: number;
   readonly promptCount: number;
   readonly averagePromptChars: number | null;
   /** Agent edits only. */
@@ -264,6 +266,12 @@ export function analyzeEvents(
   if (session.status === "ended" && lastEvent !== undefined) closeChangeSet(lastEvent, "end");
 
   const startMs = timeMs(firstActivity?.ts);
+  const lastActivity = events.findLast(
+    (event) => event.type !== "session.start" && event.type !== "session.end",
+  );
+  const lastActivityMs = timeMs(lastActivity?.ts);
+  const activeSeconds =
+    startMs !== null && lastActivityMs !== null ? Math.max(0, (lastActivityMs - startMs) / 1000) : 0;
   const endMs = timeMs(sessionEnd?.ts) ?? timeMs(session.endedAt) ?? timeMs(lastEvent?.ts);
   const durationSeconds =
     startMs !== null && endMs !== null && endMs >= startMs ? (endMs - startMs) / 1000 : null;
@@ -277,6 +285,7 @@ export function analyzeEvents(
 
   return {
     durationSeconds,
+    activeSeconds,
     promptCount,
     averagePromptChars: promptCount > 0 ? promptCharsTotal / promptCount : null,
     editCount,

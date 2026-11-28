@@ -65,8 +65,11 @@ export class Recorder {
     this.#store.replaceSnapshot(sessionId, "last", snapshot);
   }
 
-  /** Applies one Claude Code hook call. Unknown hook events and closed sessions record nothing. */
-  handleClaudeHook(sessionId: string, rawPayload: unknown): Promise<FledgeEvent[]> {
+  /**
+   * Applies one Claude Code hook call. Unknown hook events and closed sessions record nothing.
+   * `terminalId` names the Fledge terminal the hook came from, when known.
+   */
+  handleClaudeHook(sessionId: string, rawPayload: unknown, terminalId: string | null = null): Promise<FledgeEvent[]> {
     const parsed = ClaudeHookPayload.safeParse(rawPayload);
     if (!parsed.success) return Promise.resolve([]);
     const payload = parsed.data;
@@ -78,6 +81,7 @@ export class Recorder {
         workspaceRoot: session.workspaceRoot,
         ts: new Date().toISOString(),
         approvals: this.#approvals,
+        terminalId,
       });
       if (plan === null || this.#store.isRecorded(plan.key)) return [];
 

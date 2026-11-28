@@ -1,4 +1,4 @@
-import type { EventData, EventSource, EventType, FledgeEvent, SessionDetail, Task } from "@fledge/core";
+import type { CandidateNote, EventData, EventSource, EventType, FledgeEvent, SessionDetail, Task } from "@fledge/core";
 
 import { cartScenario } from "./cartScenario.ts";
 import { LogBuilder } from "./logBuilder.ts";
@@ -12,6 +12,7 @@ export interface MockSession {
   files: FileMap;
   changedBy: Map<string, Array<"agent" | "human">>;
   lastChanged: Map<string, string>;
+  notes: CandidateNote[];
 }
 
 type Listener = (event: FledgeEvent) => void;
@@ -26,6 +27,10 @@ export const REFUND_TASK: Task = {
   title: "Add a refund endpoint",
   instructions:
     "Add a POST /refunds endpoint to the payments API. A refund must reference a captured payment and cannot exceed what is left to refund.",
+  summary: "Add a refund endpoint that cannot refund more than is left on a captured payment.",
+  kind: "feature",
+  difficulty: "medium",
+  stack: "Python 3.12, FastAPI",
   checklist: ["Refund a captured payment", "Reject refunds above the remaining amount", "Only the payment's owner can refund", "All tests pass"],
   testCommand: "pytest -q",
   timeLimitMinutes: 60,
@@ -39,6 +44,20 @@ function summary(log: LogBuilder, base: Omit<SessionDetail, "eventCount" | "last
     lastSeq: events.at(-1)?.seq ?? null,
     firstActivityAt: events.find((event) => event.type !== "session.start")?.ts ?? null,
   };
+}
+
+/** The candidate's notes on the ended sample: one beside the third prompt, one on the whole session. */
+function cartNotes(sessionId: string, events: ReadonlyArray<FledgeEvent>): CandidateNote[] {
+  const prompts = events.filter((event) => event.type === "prompt.submitted");
+  const turn = prompts[2] ?? prompts[0];
+  const end = events.at(-1)!.ts;
+  const note = (id: string, seq: number | null, text: string): CandidateNote => ({ id, sessionId, seq, text, createdAt: end, updatedAt: end });
+  return [
+    ...(turn === undefined
+      ? []
+      : [note("n-turn", turn.seq, "I asked for floats first on purpose, to see the drift reproduce before switching the totals to integer cents.")]),
+    note("n-general", null, "The checkout tests were already flaky before I started; the two reruns near the end were for that, not for my change."),
+  ];
 }
 
 /** In-memory sessions, files and event logs behind the mock client. */
@@ -72,12 +91,14 @@ export class MockStore {
         taskId: REFUND_TASK.id,
         taskTitle: REFUND_TASK.title,
         task: REFUND_TASK,
+        branch: "feature/refunds",
       }),
       log: refundLog,
       before: { ...REFUND_WORKSPACE.before },
       files: { ...REFUND_WORKSPACE.after },
       changedBy,
       lastChanged,
+      notes: [],
     });
 
     const cartId = "c2a51f87-0b9e-4d3a-8c71-6e4f9d20b13a";
@@ -100,12 +121,14 @@ export class MockStore {
         taskId: "cart-rounding",
         taskTitle: "Fix cart total rounding",
         task: null,
+        branch: "main",
       }),
       log: cartLog,
       before: {},
       files: {},
       changedBy: new Map(),
       lastChanged: new Map(),
+      notes: cartNotes(cartId, cartLog.events),
     });
 
     const spikeId = "e90b4c26-71d8-4a05-b3f2-58c1a7e6d092";
@@ -130,12 +153,14 @@ export class MockStore {
         taskId: null,
         taskTitle: null,
         task: null,
+        branch: null,
       }),
       log: spikeLog,
       before: {},
       files: {},
       changedBy: new Map(),
       lastChanged: new Map(),
+      notes: [],
     });
   }
 

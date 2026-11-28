@@ -15,6 +15,8 @@ interface Terminal {
 }
 
 export interface StartTerminal {
+  /** Chosen by the caller when something must name the terminal before it starts. */
+  readonly id?: string;
   readonly sessionId: string;
   readonly kind: TerminalKind;
   readonly title: string;
@@ -41,7 +43,7 @@ export class TerminalManager {
     });
     const terminal: Terminal = {
       info: {
-        id: randomUUID(),
+        id: options.id ?? randomUUID(),
         sessionId: options.sessionId,
         kind: options.kind,
         title: options.title,

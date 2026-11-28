@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import type { FledgeEvent, TerminalInfo, TerminalKind, ToolInfo } from "@fledge/core";
+import type { FledgeEvent, TerminalInfo, TerminalKind, ToolInfo, ToolsResponse } from "@fledge/core";
 import { Plus } from "lucide-react";
 
 import { useClient } from "../../api/context.tsx";
@@ -13,6 +13,7 @@ import { Tooltip } from "../../components/ui/Tooltip.tsx";
 import { useAsync } from "../../hooks/useAsync.ts";
 import { isNumber, usePersistentState } from "../../hooks/usePersistentState.ts";
 import { AGENT_STATE_LABELS, agentState, type AgentState } from "../../lib/agentState.ts";
+import { InstallPopover } from "./InstallPopover.tsx";
 import { SessionFeed } from "./SessionFeed.tsx";
 import { TerminalView } from "./TerminalView.tsx";
 
@@ -29,7 +30,6 @@ function estimateSize(element: HTMLElement | null): { cols?: number; rows?: numb
 }
 
 function launchHint(tool: ToolInfo): string {
-  if (!tool.installed) return `${tool.label} is not installed. Install it and restart Fledge to use it here.`;
   const version = tool.version ? ` ${tool.version}.` : "";
   if (tool.kind === "shell") return `A plain terminal in the workspace.${version}`;
   if (!tool.recorded) return `Fledge records this terminal, but not ${tool.label}'s prompts and actions.${version}`;
@@ -53,6 +53,8 @@ function StateBadge({ state, exited }: { state: AgentState | null; exited: boole
 export function AgentArea({ sessionId, width, events, eventCount }: { sessionId: string; width: number; events: ReadonlyArray<FledgeEvent>; eventCount: number }) {
   const client = useClient();
   const tools = useAsync(() => client.getTools(), [client]);
+  const [rechecked, setRechecked] = useState<ToolsResponse | null>(null);
+  const [rechecking, setRechecking] = useState(false);
   const existing = useAsync(() => client.listTerminals(sessionId), [client, sessionId]);
   const [created, setCreated] = useState<ReadonlyArray<TerminalInfo>>([]);
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
@@ -74,11 +76,22 @@ export function AgentArea({ sessionId, width, events, eventCount }: { sessionId:
   const current = terminals.find((terminal) => terminal.id === active) ?? terminals[0] ?? null;
   const isRunning = (terminal: TerminalInfo) => terminal.status === "running" && !exited.has(terminal.id);
 
-  // Events carry a provider but no terminal id, so a state can only be pinned on a tab when one
-  // running Claude terminal is open. Other tools are not recorded, so they show no state.
-  const claudeTabs = terminals.filter((terminal) => terminal.kind === "claude" && isRunning(terminal));
-  const claudeState = claudeTabs.length === 1 ? agentState(events, "claude") : null;
-  const stateOf = (terminal: TerminalInfo) => (claudeTabs.length === 1 && terminal.id === claudeTabs[0]!.id ? claudeState : null);
+  const toolList = (rechecked ?? tools.state.data)?.tools ?? [];
+  // Each tab folds the events tagged with its own terminal id. Tools Fledge does not record emit
+  // no such events, so their tabs show no state rather than a misleading "idle".
+  const recorded = new Set(toolList.filter((tool) => tool.recorded).map((tool) => tool.kind));
+  const stateOf = (terminal: TerminalInfo): AgentState | null => (recorded.has(terminal.kind) ? agentState(events, terminal.id) : null);
+
+  const checkAgain = async () => {
+    setRechecking(true);
+    try {
+      setRechecked(await client.getTools());
+    } catch {
+      // The launcher keeps the last answer; the panel's "still not found" line covers it.
+    } finally {
+      setRechecking(false);
+    }
+  };
 
   const launch = async (kind: TerminalKind) => {
     setError(null);
@@ -111,7 +124,6 @@ export function AgentArea({ sessionId, width, events, eventCount }: { sessionId:
     else void remove(terminal);
   };
 
-  const toolList = tools.state.data?.tools ?? [];
   const currentTool = toolList.find((tool) => tool.kind === current?.kind);
 
   return (
@@ -143,7 +155,8 @@ export function AgentArea({ sessionId, width, events, eventCount }: { sessionId:
           </span>
         ) : (
           toolList.map((tool, index) => {
-            const unavailable = !tool.installed || launching !== null;
+            if (!tool.installed) return <InstallPopover key={tool.kind} tool={tool} checking={rechecking} onCheckAgain={() => void checkAgain()} />;
+            const unavailable = launching !== null;
             return (
               <Tooltip key={tool.kind} content={launchHint(tool)} align={index === 0 ? "start" : "center"}>
                 {(describedBy) => (
@@ -154,15 +167,10 @@ export function AgentArea({ sessionId, width, events, eventCount }: { sessionId:
                     onClick={() => {
                       if (!unavailable) void launch(tool.kind);
                     }}
-                    className={
-                      tool.installed
-                        ? "flex h-6 items-center gap-1 rounded px-2 whitespace-nowrap text-fg-2 hover:bg-raised hover:text-fg aria-disabled:hover:bg-transparent"
-                        : "flex h-6 items-center gap-1 rounded px-2 whitespace-nowrap text-fg-3"
-                    }
+                    className="flex h-6 items-center gap-1 rounded px-2 whitespace-nowrap text-fg-2 hover:bg-raised hover:text-fg aria-disabled:hover:bg-transparent"
                   >
-                    {tool.installed && <Plus size={11} strokeWidth={1.75} aria-hidden="true" />}
+                    <Plus size={11} strokeWidth={1.75} aria-hidden="true" />
                     {launching === tool.kind ? `Starting ${tool.label}…` : tool.label}
-                    {!tool.installed && <span className="text-[12px]">not installed</span>}
                   </button>
                 )}
               </Tooltip>

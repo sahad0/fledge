@@ -4,14 +4,21 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
 import {
+  BUNDLE_FORMAT,
+  BUNDLE_FORMAT_VERSION,
   detectTestRun,
   eventInput,
   normalizeTask,
   parseTestOutput,
-  scoreSession,
   TASK_FILE_NAME,
   TaskFile,
+  type CandidateNote,
+  type CreateNoteRequest,
   type CreateSessionRequest,
+  type InspectWorkspaceResponse,
+  type ReportBundle,
+  type UpdateNoteRequest,
+  type WorkspaceProblem,
   type CreateTerminalRequest,
   type FileContentResponse,
   type FileTreeResponse,
@@ -23,14 +30,13 @@ import {
   type TestOrigin,
   type TestRunResponse,
 } from "@fledge/core";
-import { findChainBreak } from "@fledge/core/node";
-
+import { buildReport } from "./bundle.ts";
 import { claudeHookSettings } from "./claude.ts";
 import type { ServerConfig } from "./config.ts";
 import { ApiError, sessionEnded } from "./errors.ts";
-import { headSha, isInsideWorkTree, listWorkspaceFiles } from "./git.ts";
+import { currentBranch, headSha, isInsideWorkTree, listWorkspaceFiles } from "./git.ts";
 import { Recorder } from "./recorder.ts";
-import { toSummary, type Store } from "./store.ts";
+import type { Store } from "./store.ts";
 import type { TerminalManager } from "./terminals.ts";
 import { runTestCommand } from "./testRunner.ts";
 import { defaultShell, findExecutable, launchCommand, TOOL_SPECS } from "./tools.ts";
@@ -38,6 +44,14 @@ import { buildTree, decodeText, MAX_FILE_BYTES, resolveInside } from "./workspac
 
 const DEFAULT_COLS = 120;
 const DEFAULT_ROWS = 32;
+
+const workspaceNotFound = (root: string) => new ApiError(400, "workspace_not_found", `${root} is not a folder.`);
+const notAGitRepo = (root: string) =>
+  new ApiError(
+    400,
+    "not_a_git_repo",
+    `${root} is not inside a git repository. Fledge reads changes from git; run "git init" there first.`,
+  );
 
 /** Session operations shared by the HTTP API and the MCP tools. */
 export class FledgeService {
@@ -76,21 +90,39 @@ export class FledgeService {
     return normalizeTask(parsed.data);
   }
 
+  /** What session creation would do with a folder, as data instead of an error. */
+  async inspectWorkspace(path: string): Promise<InspectWorkspaceResponse> {
+    const workspaceRoot = resolve(path);
+    const exists = existsSync(workspaceRoot) && statSync(workspaceRoot).isDirectory();
+    const isGitRepo = exists && (await isInsideWorkTree(workspaceRoot));
+    const branch = isGitRepo ? await currentBranch(workspaceRoot) : null;
+    let task: Task | null = null;
+    let problem: WorkspaceProblem | null = null;
+    try {
+      if (!exists) throw workspaceNotFound(workspaceRoot);
+      task = await this.#readTask(workspaceRoot);
+      if (!isGitRepo) throw notAGitRepo(workspaceRoot);
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      problem = {
+        code: error.code as WorkspaceProblem["code"],
+        message: error.message,
+        ...(error.details === undefined ? {} : { details: error.details }),
+      };
+    }
+    return { path: workspaceRoot, exists, isGitRepo, branch, task, problem };
+  }
+
   async createSession(request: CreateSessionRequest): Promise<SessionDetail> {
     const workspaceRoot = resolve(request.workspaceRoot);
     if (!existsSync(workspaceRoot) || !statSync(workspaceRoot).isDirectory()) {
-      throw new ApiError(400, "workspace_not_found", `${workspaceRoot} is not a folder.`);
+      throw workspaceNotFound(workspaceRoot);
     }
-    if (!(await isInsideWorkTree(workspaceRoot))) {
-      throw new ApiError(
-        400,
-        "not_a_git_repo",
-        `${workspaceRoot} is not inside a git repository. Fledge reads changes from git; run "git init" there first.`,
-      );
-    }
+    if (!(await isInsideWorkTree(workspaceRoot))) throw notAGitRepo(workspaceRoot);
     // Snapshotted here, so later edits to the task file cannot change which tests run.
     const task = await this.#readTask(workspaceRoot);
     const startHead = await headSha(workspaceRoot);
+    const branch = await currentBranch(workspaceRoot);
     const id = randomUUID();
     const title = request.title ?? task?.title ?? basename(workspaceRoot);
     const provider = request.provider ?? null;
@@ -105,6 +137,7 @@ export class FledgeService {
         createdAt: new Date().toISOString(),
         task,
         startHead,
+        branch,
         hookToken: randomBytes(32).toString("base64url"),
       },
       { title, workspaceRoot, provider, model, task: task === null ? null : (JSON.parse(JSON.stringify(task)) as Json), headSha: startHead },
@@ -122,12 +155,74 @@ export class FledgeService {
 
   report(id: string): Report {
     const session = this.store.requireSession(id);
+    return buildReport(session, this.store.allEvents(id), this.store.listNotes(id));
+  }
+
+  /** One JSON document with everything an interviewer needs to open and verify the session. */
+  bundle(id: string): ReportBundle {
+    const session = this.store.requireSession(id);
     const events = this.store.allEvents(id);
+    const notes = this.store.listNotes(id);
     return {
-      ...scoreSession(toSummary(session), events),
-      chain: { checked: events.length, firstBrokenSeq: findChainBreak(events) },
-      generatedAt: new Date().toISOString(),
+      format: BUNDLE_FORMAT,
+      formatVersion: BUNDLE_FORMAT_VERSION,
+      exportedAt: new Date().toISOString(),
+      session,
+      events,
+      report: buildReport(session, events, notes),
+      notes,
+      headHash: events.at(-1)?.hash ?? null,
     };
+  }
+
+  listNotes(sessionId: string): CandidateNote[] {
+    this.store.requireSession(sessionId);
+    return this.store.listNotes(sessionId);
+  }
+
+  #checkSeq(sessionId: string, seq: number | null | undefined): void {
+    if (seq !== null && seq !== undefined && !this.store.hasEvent(sessionId, seq)) {
+      throw new ApiError(400, "bad_request", `Session ${sessionId} has no event ${seq}.`);
+    }
+  }
+
+  #requireNote(sessionId: string, noteId: string): CandidateNote {
+    this.store.requireSession(sessionId);
+    const note = this.store.getNote(sessionId, noteId);
+    if (note === null) throw new ApiError(404, "note_not_found", `No note ${noteId}.`);
+    return note;
+  }
+
+  /** Notes are the candidate's right of reply, so they stay open after the session ends. */
+  addNote(sessionId: string, request: CreateNoteRequest): CandidateNote {
+    this.store.requireSession(sessionId);
+    this.#checkSeq(sessionId, request.seq);
+    const now = new Date().toISOString();
+    return this.store.insertNote({
+      id: randomUUID(),
+      sessionId,
+      seq: request.seq ?? null,
+      text: request.text,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  updateNote(sessionId: string, noteId: string, request: UpdateNoteRequest): CandidateNote {
+    const note = this.#requireNote(sessionId, noteId);
+    this.#checkSeq(sessionId, request.seq);
+    return this.store.updateNote({
+      ...note,
+      text: request.text ?? note.text,
+      seq: request.seq === undefined ? note.seq : request.seq,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  deleteNote(sessionId: string, noteId: string): CandidateNote {
+    const note = this.#requireNote(sessionId, noteId);
+    this.store.deleteNote(sessionId, noteId);
+    return note;
   }
 
   /**
@@ -170,11 +265,12 @@ export class FledgeService {
     return { ...result, ok, passed: counts.passed, failed: counts.failed, runner: counts.runner, seq };
   }
 
-  async #claudeSettingsFile(sessionId: string): Promise<string> {
+  /** Per terminal, so each hook names the terminal it came from. */
+  async #claudeSettingsFile(sessionId: string, terminalId: string): Promise<string> {
     const dir = join(this.#config.home, "sessions", sessionId);
     await mkdir(dir, { recursive: true });
-    const file = join(dir, "claude-settings.json");
-    const url = `${this.origin}/hooks/claude/${this.store.hookToken(sessionId)}`;
+    const file = join(dir, `claude-settings-${terminalId}.json`);
+    const url = `${this.origin}/hooks/claude/${this.store.hookToken(sessionId)}/${terminalId}`;
     await writeFile(file, JSON.stringify(claudeHookSettings(url), null, 2), "utf8");
     return file;
   }
@@ -183,6 +279,7 @@ export class FledgeService {
     const session = this.store.requireSession(sessionId);
     if (session.status === "ended") throw sessionEnded(sessionId);
     const spec = TOOL_SPECS.find((entry) => entry.kind === request.kind)!;
+    const terminalId = randomUUID();
     let file: string;
     let args: string[] | string;
     if (spec.executable === null) {
@@ -192,10 +289,11 @@ export class FledgeService {
       if (executable === null) {
         throw new ApiError(400, "tool_not_installed", `${spec.label} (${spec.executable}) is not installed or not on PATH.`);
       }
-      const extra = request.kind === "claude" ? ["--settings", await this.#claudeSettingsFile(sessionId)] : [];
+      const extra = request.kind === "claude" ? ["--settings", await this.#claudeSettingsFile(sessionId, terminalId)] : [];
       ({ file, args } = launchCommand(executable, extra));
     }
     const info = this.terminals.start({
+      id: terminalId,
       sessionId,
       kind: request.kind,
       title: spec.label,
@@ -217,6 +315,7 @@ export class FledgeService {
             tool: `launch:${request.kind}`,
             kind: "other",
             input: { terminalId: info.id, kind: request.kind, title: info.title },
+            terminalId: info.id,
           },
         }),
       ]);

@@ -78,7 +78,7 @@ describe("Fledge server, end to end", () => {
 
   beforeAll(async () => {
     t = await startTestServer();
-    workspace = demoWorkspace(t.dir);
+    workspace = await demoWorkspace(t.dir);
   });
   afterAll(async () => {
     await t?.cleanup();
@@ -115,6 +115,8 @@ describe("Fledge server, end to end", () => {
     expect(session.task?.testCommand).toBe("npm test");
     expect(session.task?.checklist.length).toBe(5);
     expect(session.startHeadSha).toMatch(/^[0-9a-f]{40}$/);
+    expect(session.branch).toBe("main");
+    for (const key of ["summary", "kind", "difficulty", "stack"]) expect(session.task).toHaveProperty(key);
     hookUrl = `${t.server.origin}/hooks/claude/${t.server.service.store.hookToken(session.id)}`;
 
     // Editing the task file later does not change the session's task.
@@ -299,7 +301,14 @@ describe("Fledge server, end to end", () => {
     const { json: report } = (await t.api("GET", `/api/sessions/${session.id}/report`)) as { json: Report };
     expect(report.chain.firstBrokenSeq).toBeNull();
     expect(report.selfRecorded).toBe(true);
-    expect(report.overallScore).not.toBeNull();
+    // One prompt over a few seconds is too thin to score, but skills are still measured.
+    expect(report.scoringVersion).toBe("0.3.0");
+    expect(report.overallScore).toBeNull();
+    expect(report.band).toBeNull();
+    expect(report.evidence.sufficient).toBe(false);
+    expect(report.evidence.reasons).toHaveLength(2);
+    expect(report.evidence.reasons[0]).toMatch(/^Only 1 prompt recorded/);
+    expect(report.notes).toEqual([]);
     const skill = (key: string) => report.skills.find((entry) => entry.key === key)!.score;
     expect(skill("verification")).toBe(100);
     // The only failure came before any agent edit, so there was no agent error to recover from.

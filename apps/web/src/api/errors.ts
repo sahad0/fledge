@@ -26,6 +26,10 @@ const FRIENDLY: Partial<Record<ApiErrorCode | "network", string>> = {
   binary_file: "That file is binary and cannot be edited here.",
   tool_not_installed: "That tool is not installed on this computer.",
   terminal_not_found: "That terminal has already closed.",
+  task_not_found: "That practice task is no longer in the library.",
+  note_not_found: "That note was already deleted.",
+  invalid_bundle: "That file is not a Fledge report file, or it is damaged.",
+  payload_too_large: "That file is too large to open.",
   internal: "Something went wrong in the Fledge server.",
 };
 

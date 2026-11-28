@@ -35,6 +35,16 @@ describe("claudeHookSettings", () => {
 });
 
 describe("planClaudeHook", () => {
+  it("tags every event with the terminal the hook came from, when known", () => {
+    const failure = postShellFailure(root, "Bash", "npm test", 1, "ℹ tests 2\nℹ pass 1\nℹ fail 1\n", "toolu_1");
+    const tagged = planClaudeHook(failure as any, { ...ctx(), terminalId: "term-1" })!;
+    expect(tagged.events.length).toBeGreaterThan(1);
+    expect(tagged.events.every((event) => event.data.terminalId === "term-1")).toBe(true);
+    const untagged = planClaudeHook(failure as any, ctx())!;
+    expect(untagged.events.some((event) => "terminalId" in event.data)).toBe(false);
+    expect(untagged.key).toBe(tagged.key);
+  });
+
   it("classifies tools", () => {
     expect(["Grep", "Glob", "WebFetch", "Agent", "Task", "TodoWrite", "ExitPlanMode", "Bash"].map(toolKind)).toEqual([
       "search",

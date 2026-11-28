@@ -35,6 +35,13 @@ export async function headSha(dir: string): Promise<string | null> {
   return result.ok && /^[0-9a-f]{40,64}$/.test(sha) ? sha : null;
 }
 
+/** The checked-out branch, also before the first commit; null on a detached HEAD or outside git. */
+export async function currentBranch(dir: string): Promise<string | null> {
+  const result = await git(dir, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  const branch = result.stdout.trim();
+  return result.ok && branch.length > 0 ? branch : null;
+}
+
 /**
  * Files under `dir` that git would track: committed or untracked, minus .gitignore'd ones.
  * Paths are relative to `dir` with forward slashes. Tracked files deleted from disk are included.

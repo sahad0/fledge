@@ -3,6 +3,10 @@ import { diffTexts, type FledgeEvent } from "@fledge/core";
 import { LogBuilder } from "./logBuilder.ts";
 import { REFUND_WORKSPACE } from "./sampleFiles.ts";
 
+/** The Claude Code terminal mock mode opens in the refund session; its events carry this id. */
+export const REFUND_CLAUDE_TERMINAL = "3f1e7c2a-claude";
+const term = { terminalId: REFUND_CLAUDE_TERMINAL };
+
 /** The recording session's history so far: about 37 events over the last 22 minutes. */
 export function refundScenario(sessionId: string, startMs: number): LogBuilder {
   const log = new LogBuilder(sessionId, startMs);
@@ -13,23 +17,23 @@ export function refundScenario(sessionId: string, startMs: number): LogBuilder {
 
   const prompt = (text: string, when: number) => {
     t = when;
-    log.push("prompt.submitted", "user", claude, { itemId: null, text, chars: text.length, intent: "prompt" }, t);
+    log.push("prompt.submitted", "user", claude, { itemId: null, text, chars: text.length, intent: "prompt", ...term }, t);
   };
-  const agent = (text: string) => log.push("agent.response", "agent", claude, { itemId: null, text, chars: text.length, phase: null }, at(12));
+  const agent = (text: string) => log.push("agent.response", "agent", claude, { itemId: null, text, chars: text.length, phase: null, ...term }, at(12));
   const read = (path: string) => {
-    log.push("tool.call", "agent", claude, { itemId: null, tool: "Read", kind: "other", input: { file_path: path } }, at(4));
-    log.push("tool.result", "agent", claude, { itemId: null, tool: "Read", status: "ok", durationMs: 90, output: `(${path})` }, at(1));
+    log.push("tool.call", "agent", claude, { itemId: null, tool: "Read", kind: "other", input: { file_path: path }, ...term }, at(4));
+    log.push("tool.result", "agent", claude, { itemId: null, tool: "Read", status: "ok", durationMs: 90, output: `(${path})`, ...term }, at(1));
   };
   const edit = (path: string, from: string | null, to: string, actor: "agent" | "human" = "agent") => {
     const { diff, additions, deletions } = diffTexts(path, from, to);
-    log.push("file.edit", actor === "agent" ? "agent" : "user", actor === "agent" ? claude : null, { itemId: null, path, additions, deletions, diff, actor }, at(6));
+    log.push("file.edit", actor === "agent" ? "agent" : "user", actor === "agent" ? claude : null, { itemId: null, path, additions, deletions, diff, actor, ...(actor === "agent" ? term : {}) }, at(6));
   };
   const tests = (passed: number, failed: number) => {
     log.push(
       "test.run",
       "agent",
       claude,
-      { itemId: null, command: "pytest -q", passed, failed, ok: failed === 0, runner: "pytest", origin: "agent" },
+      { itemId: null, command: "pytest -q", passed, failed, ok: failed === 0, runner: "pytest", origin: "agent", ...term },
       at(10),
     );
   };
@@ -45,8 +49,8 @@ export function refundScenario(sessionId: string, startMs: number): LogBuilder {
   read("models/payment.py");
   read("api/payments.py");
   read("tests/test_payments.py");
-  log.push("tool.call", "agent", claude, { itemId: null, tool: "Grep", kind: "search", input: { pattern: "refund" } }, at(4));
-  log.push("tool.result", "agent", claude, { itemId: null, tool: "Grep", status: "ok", durationMs: 40, output: "models/payment.py:22" }, at(1));
+  log.push("tool.call", "agent", claude, { itemId: null, tool: "Grep", kind: "search", input: { pattern: "refund" }, ...term }, at(4));
+  log.push("tool.result", "agent", claude, { itemId: null, tool: "Grep", status: "ok", durationMs: 40, output: "models/payment.py:22", ...term }, at(1));
   agent("Payments live in models/payment.py with amount_minor and refunded_minor. A new api/refunds.py router is the natural place for the endpoint.");
 
   prompt("Add POST /refunds in api/refunds.py; reuse Payment.refund and add tests in tests/test_refunds.py.", 408);
@@ -78,7 +82,7 @@ export function refundScenario(sessionId: string, startMs: number): LogBuilder {
   prompt("Now only the payment's owner may refund. Look at api/auth.py first, then run the refund tests.", 1290);
   read("api/auth.py");
   // Left unanswered on purpose: the Claude tab shows "Needs your answer" in mock mode.
-  log.push("tool.call", "agent", claude, { itemId: null, tool: "Bash", kind: "approval", input: { command: "pytest -q tests/test_refunds.py" } }, at(9));
+  log.push("tool.call", "agent", claude, { itemId: null, tool: "Bash", kind: "approval", input: { command: "pytest -q tests/test_refunds.py" }, ...term }, at(9));
   return log;
 }
 

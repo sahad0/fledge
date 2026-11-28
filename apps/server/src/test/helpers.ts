@@ -8,7 +8,7 @@ import WebSocket from "ws";
 
 import { createDemoWorkspace } from "../../../../scripts/create-demo-workspace.ts";
 import { startServer, type RunningServer } from "../app.ts";
-import { configFromEnv } from "../config.ts";
+import { configFromEnv, type ServerConfig } from "../config.ts";
 
 export interface TestServer {
   readonly server: RunningServer;
@@ -18,9 +18,10 @@ export interface TestServer {
 }
 
 /** A server on a random port with its own FLEDGE_HOME under a fresh temp folder. */
-export async function startTestServer(): Promise<TestServer> {
+export async function startTestServer(overrides: Partial<ServerConfig> = {}): Promise<TestServer> {
   const dir = mkdtempSync(join(tmpdir(), "fledge-test-"));
-  const server = await startServer({ ...configFromEnv({ FLEDGE_HOME: join(dir, "home") }, []), port: 0 });
+  const config = configFromEnv({ FLEDGE_HOME: join(dir, "home"), FLEDGE_PRACTICE_DIR: join(dir, "practice") }, []);
+  const server = await startServer({ ...config, port: 0, ...overrides });
   return {
     server,
     dir,
@@ -43,7 +44,7 @@ export async function startTestServer(): Promise<TestServer> {
   };
 }
 
-export function demoWorkspace(dir: string): string {
+export function demoWorkspace(dir: string): Promise<string> {
   return createDemoWorkspace(join(dir, "workspace"));
 }
 
