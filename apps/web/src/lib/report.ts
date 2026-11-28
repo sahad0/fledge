@@ -54,6 +54,8 @@ export function headline(report: Pick<Report, "overallScore" | "skills"> & { rea
 }
 
 export function formatMetricValue(metric: Metric): string {
+  // "Last test run: Yes" would read as "a test was run"; say how it ended.
+  if (metric.key === "last_test") return metric.value === null ? "None" : metric.value ? "Passed" : "Failed";
   if (metric.value === null) return "n/a";
   switch (metric.unit) {
     case "count":

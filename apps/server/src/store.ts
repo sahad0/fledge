@@ -195,6 +195,11 @@ export class Store extends EventEmitter<{ event: [FledgeEvent] }> {
    */
   #purge(): void {
     this.#db.exec("VACUUM");
+    this.#emptyLog();
+  }
+
+  /** Empties the write-ahead log, which keeps earlier versions of changed pages until a checkpoint. */
+  #emptyLog(): void {
     const result = this.#db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get() as { busy: number } | undefined;
     // Another connection reading the database can hold the log open; it truncates on its next checkpoint.
     if (result !== undefined && result.busy !== 0) console.warn("Fledge: the write-ahead log is in use; it will be emptied later.");
@@ -559,11 +564,14 @@ export class Store extends EventEmitter<{ event: [FledgeEvent] }> {
     this.#db
       .prepare("UPDATE notes SET seq = ?, text = ?, updated_at = ? WHERE session = ? AND id = ?")
       .run(note.seq, note.text, note.updatedAt, note.sessionId, note.id);
+    // secure_delete has zeroed the old text in the page; the log still holds the page as it was.
+    this.#emptyLog();
     return note;
   }
 
   deleteNote(sessionId: string, noteId: string): void {
     this.#db.prepare("DELETE FROM notes WHERE session = ? AND id = ?").run(sessionId, noteId);
+    this.#emptyLog();
   }
 
   getSnapshotEntry(sessionId: string, kind: SnapshotKind, path: string): SnapshotEntry | null {

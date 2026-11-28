@@ -1,0 +1,87 @@
+name: CI
+
+# Linux and Windows run on every push and pull request. macOS runs on pull requests and when
+# started by hand ("Run workflow"), because its minutes cost ten times as much on a private repo.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test on ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-latest
+            shells: bash,zsh,pwsh
+            always: true
+          - name: Windows
+            os: windows-latest
+            shells: powershell,pwsh,bash
+            always: true
+          - name: macOS
+            os: macos-latest
+            shells: bash,zsh
+            always: false
+    steps:
+      - name: Skip macOS on ordinary pushes
+        id: gate
+        shell: bash
+        run: |
+          if [ "${{ matrix.always }}" = "true" ] || [ "${{ github.event_name }}" != "push" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+
+      - uses: pnpm/action-setup@v4
+        if: steps.gate.outputs.run == 'true'
+
+      # The oldest Node the project supports, so the minimum in package.json stays honest.
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install zsh
+        if: steps.gate.outputs.run == 'true' && runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y zsh
+
+      - name: Install dependencies
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm typecheck
+
+      - name: Server and core tests
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm test
+        env:
+          FLEDGE_TEST_SHELLS: ${{ matrix.shells }}
+
+      - name: Web tests
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm --filter @fledge/web test
+
+      - name: Build the UI
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm --filter @fledge/web build

@@ -104,6 +104,29 @@ describe("deleted data leaves the database files", () => {
       .map((file) => readFileSync(file).toString("latin1"))
       .join("\n");
 
+  it("deleting or rewriting a note removes its old text while Fledge keeps running", async () => {
+    const t = await startTestServer();
+    const home = join(t.dir, "home");
+    const first = `fledge-note-${Math.random().toString(36).slice(2)}-first`;
+    const second = `fledge-note-${Math.random().toString(36).slice(2)}-second`;
+    try {
+      const { session } = await newSession(t, "w");
+      const created = await t.api("POST", `/api/sessions/${session.id}/notes`, { text: `Draft about ${first}` });
+      const noteId = created.json.id as string;
+      expect(databaseBytes(home).includes(first), "note written").toBe(true);
+
+      expect((await t.api("PATCH", `/api/sessions/${session.id}/notes/${noteId}`, { text: `Now about ${second}` })).status).toBe(200);
+      expect(databaseBytes(home).includes(first), "old text left after an edit").toBe(false);
+      expect(databaseBytes(home).includes(second), "new text written").toBe(true);
+
+      expect((await t.api("DELETE", `/api/sessions/${session.id}/notes/${noteId}`)).status).toBe(200);
+      expect(databaseBytes(home).includes(second), "text left after deleting the note").toBe(false);
+    } finally {
+      await t.server.close();
+      rmSync(t.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  });
+
   for (const how of ["one session", "everything"] as const) {
     it(`deleting ${how} removes its bytes from the database and its write-ahead log`, async () => {
       const t = await startTestServer();

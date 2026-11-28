@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+
 import type { FledgeEvent, TerminalInfo } from "@fledge/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -9,7 +12,9 @@ import {
   powershellScript,
   shellFlavor,
   zshFiles,
+  type ShellFlavor,
 } from "./shellIntegration.ts";
+import { findExecutable } from "./tools.ts";
 import { demoWorkspace, openSocket, startTestServer, type TestServer } from "./test/helpers.ts";
 
 const mark = (nonce: string, body: string) => `\x1b]${MARKER_CODE};${nonce};${body}\x07`;
@@ -73,14 +78,58 @@ describe("shell scripts", () => {
   });
 });
 
-describe.runIf(process.platform === "win32")("commands typed in a PowerShell tab", () => {
+/** Every shell on this machine that Fledge can hook. Each is started through FLEDGE_SHELL. */
+function hookableShells(): Array<{ name: string; file: string; flavor: ShellFlavor }> {
+  const found: Array<{ name: string; file: string; flavor: ShellFlavor }> = [];
+  const add = (name: string, file: string | null) => {
+    const flavor = file === null ? null : shellFlavor(file);
+    if (file !== null && flavor !== null && existsSync(file)) found.push({ name, file, flavor });
+  };
+  if (process.platform === "win32") {
+    add("Windows PowerShell", findExecutable("powershell"));
+    add("PowerShell 7", findExecutable("pwsh"));
+    // Git for Windows' bash: a plain `bash` on PATH can be the WSL launcher.
+    const git = findExecutable("git");
+    if (git !== null) add("bash from Git for Windows", join(dirname(dirname(git)), "bin", "bash.exe"));
+  } else {
+    add("bash", findExecutable("bash"));
+    add("zsh", findExecutable("zsh"));
+    add("PowerShell 7", findExecutable("pwsh"));
+  }
+  return found;
+}
+
+const shells = hookableShells();
+
+describe("shells to test", () => {
+  it("finds every shell the run is meant to cover", () => {
+    // CI names the shells its machine must have, so a missing one fails instead of being skipped.
+    const required = (process.env.FLEDGE_TEST_SHELLS ?? "").split(",").filter((name) => name.length > 0);
+    const have = shells.map((shell) => basename(shell.file).toLowerCase().replace(/\.exe$/, ""));
+    expect(have).toEqual(expect.arrayContaining(required));
+    expect(shells.length).toBeGreaterThan(0);
+  });
+});
+
+describe.each(shells)("commands typed in a $name tab", ({ file, flavor }) => {
   let t: TestServer;
   let sessionId: string;
+  let shellBefore: string | undefined;
+  let histBefore: string | undefined;
   beforeAll(async () => {
+    shellBefore = process.env.FLEDGE_SHELL;
+    histBefore = process.env.HISTCONTROL;
+    process.env.FLEDGE_SHELL = file;
+    // The setting most Linux systems ship, under which bash keeps no repeated command in history.
+    process.env.HISTCONTROL = "ignoreboth";
     t = await startTestServer();
     sessionId = (await t.api("POST", "/api/sessions", { workspaceRoot: await demoWorkspace(t.dir) })).json.id;
   });
   afterAll(async () => {
+    if (shellBefore === undefined) delete process.env.FLEDGE_SHELL;
+    else process.env.FLEDGE_SHELL = shellBefore;
+    if (histBefore === undefined) delete process.env.HISTCONTROL;
+    else process.env.HISTCONTROL = histBefore;
     await t?.cleanup();
   });
 
@@ -94,7 +143,7 @@ describe.runIf(process.platform === "win32")("commands typed in a PowerShell tab
     }
   };
 
-  it("records a passing and a failing command, with a hand-run test, and hides the markers", async () => {
+  it("records each command, also one repeated straight away, and hides the markers", { timeout: 240_000 }, async () => {
     const { json: terminal } = (await t.api("POST", `/api/sessions/${sessionId}/terminals`, { kind: "shell" })) as { json: TerminalInfo };
     expect(terminal.commandCapture).toBe("pending");
     const socket = await openSocket(`${t.server.origin.replace("http", "ws")}/ws/terminals/${terminal.id}`, t.server.uiToken);
@@ -103,34 +152,50 @@ describe.runIf(process.platform === "win32")("commands typed in a PowerShell tab
       return json.terminals[0].commandCapture === "active" ? true : undefined;
     });
 
-    socket.socket.send(JSON.stringify({ type: "input", data: "Write-Output ('fledge' + '-ok')\r" }));
+    // The output is computed, so the echo of the typed line cannot stand in for it.
+    const passingLine = flavor === "powershell" ? "Write-Output ('fledge-' + (1+1) + '-ok')" : 'echo "fledge-$((1+1))-ok"';
     const events = () => t.api("GET", `/api/sessions/${sessionId}/events?limit=2000`).then((r) => r.json.events as FledgeEvent[]);
-    await waitUntil(async () => (await events()).find((event) => event.type === "command.run"));
-    socket.socket.send(JSON.stringify({ type: "input", data: "npm test\r" }));
-    const log = await waitUntil(async () => {
-      const all = await events();
-      return all.filter((event) => event.type === "command.run").length >= 2 ? all : undefined;
-    });
+    const commandRuns = async (count: number) =>
+      waitUntil(async () => {
+        const all = await events();
+        return all.filter((event) => event.type === "command.run").length >= count ? all : undefined;
+      });
+    const type = (line: string) => socket.socket.send(JSON.stringify({ type: "input", data: `${line}\r` }));
 
-    const [passing, failing] = log.filter((event) => event.type === "command.run");
+    type(passingLine);
+    await commandRuns(1);
+    type("npm test");
+    await commandRuns(2);
+    // A repeated command must be recorded too: bash leaves duplicates out of its history by default.
+    type("npm test");
+    await commandRuns(3);
+    // And recording carries on after a repeat.
+    type(passingLine);
+    const log = await commandRuns(4);
+
+    const [passing, failing, again, last] = log.filter((event) => event.type === "command.run");
     expect(passing).toMatchObject({
       source: "user",
       provider: null,
-      data: { command: "Write-Output ('fledge' + '-ok')", exitCode: 0, failed: false, terminalId: terminal.id },
+      data: { command: passingLine, exitCode: 0, failed: false, terminalId: terminal.id },
     });
-    expect(String(passing!.data.output)).toContain("fledge-ok");
+    expect(String(passing!.data.output)).toContain("fledge-2-ok");
     expect(String(passing!.data.output)).not.toMatch(/\x1b/);
-    expect(failing).toMatchObject({ source: "user", data: { command: "npm test", exitCode: 1, failed: true, terminalId: terminal.id } });
-    expect(String(failing!.data.output)).toMatch(/fail \d/);
-    const testRun = log.find((event) => event.type === "test.run")!;
-    expect(testRun).toMatchObject({ source: "user", data: { origin: "user", ok: false, runner: "node", terminalId: terminal.id } });
-    expect(testRun.data.failed).toBeGreaterThan(0);
+    for (const run of [failing, again]) {
+      expect(run).toMatchObject({ source: "user", data: { command: "npm test", exitCode: 1, failed: true, terminalId: terminal.id } });
+      expect(String(run!.data.output)).toMatch(/fail \d/);
+    }
+    expect(last).toMatchObject({ data: { command: passingLine, exitCode: 0, failed: false } });
+    const testRuns = log.filter((event) => event.type === "test.run");
+    expect(testRuns).toHaveLength(2);
+    expect(testRuns[0]).toMatchObject({ source: "user", data: { origin: "user", ok: false, runner: "node", terminalId: terminal.id } });
+    expect(testRuns[0]!.data.failed).toBeGreaterThan(0);
 
     const shown = socket.messages
       .filter((message) => message.type === "output" || message.type === "snapshot")
       .map((message) => message.data)
       .join("");
-    expect(shown).toContain("fledge-ok");
+    expect(shown).toContain("fledge-2-ok");
     expect(shown).not.toContain(`]${MARKER_CODE};`);
     socket.close();
   });

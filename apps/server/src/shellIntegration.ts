@@ -72,14 +72,35 @@ export function bashScript(nonce: string): string {
 [ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"
 __fledge_nonce='${nonce}'
 ${POSIX_MARK}
-__fledge_last="$(HISTTIMEFORMAT= builtin history 1 | awk '{print $1}')"
+# A command is seen through its history entry, so history has to take every command, also a
+# repeated one. Entries the user's own HISTCONTROL would have left out are removed again below.
+__fledge_histcontrol="\${HISTCONTROL-}"
+HISTCONTROL=
+__fledge_entry='^[[:space:]]*([0-9]+)[* ] (.*)$'
+__fledge_last=0
+__fledge_kept=
+[[ "$(HISTTIMEFORMAT= builtin history 1)" =~ $__fledge_entry ]] && { __fledge_last="\${BASH_REMATCH[1]}"; __fledge_kept="\${BASH_REMATCH[2]}"; }
 __fledge_prompt() {
-  local code=$? entry num cmd
-  entry="$(HISTTIMEFORMAT= builtin history 1)"
-  read -r num cmd <<< "$entry"
-  if [ -n "$num" ] && [ "$num" != "$__fledge_last" ]; then
-    __fledge_last="$num"
-    __fledge_mark "D;$code;$(printf '%s' "$cmd" | base64 | tr -d '\\n')"
+  local code=$? num cmd drop=
+  if [[ "$(HISTTIMEFORMAT= builtin history 1)" =~ $__fledge_entry ]]; then
+    num="\${BASH_REMATCH[1]}"
+    cmd="\${BASH_REMATCH[2]}"
+    if [ "$num" != "$__fledge_last" ]; then
+      __fledge_mark "D;$code;$(printf '%s' "$cmd" | base64 | tr -d '\\n')"
+      case "$__fledge_histcontrol" in
+        *ignorespace*|*ignoreboth*) case "$cmd" in ' '*) drop=1 ;; esac ;;
+      esac
+      case "$__fledge_histcontrol" in
+        *ignoredups*|*ignoreboth*) [ "$cmd" = "$__fledge_kept" ] && drop=1 ;;
+      esac
+      if [ -n "$drop" ]; then
+        builtin history -d "$num"
+        __fledge_last=$((num - 1))
+      else
+        __fledge_last="$num"
+        __fledge_kept="$cmd"
+      fi
+    fi
   fi
   __fledge_mark A
   return $code

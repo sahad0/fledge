@@ -152,7 +152,7 @@ is labelled self-recorded.
 - **An exported report**: delete the file, and ask anyone you sent it to to delete their copy.
 
 Deleting a session or everything also clears the data from the database file itself: freed space
-is overwritten, the file is rewritten, and its write-ahead log is emptied. One exception: deleting
-a single note overwrites it in the database, but a copy can stay in the write-ahead log until
-Fledge next tidies it. To remove every trace of Fledge's own data at once, stop Fledge (Ctrl+C in
-its window) and delete the `~/.fledge` folder.
+is overwritten, the file is rewritten, and its write-ahead log is emptied. Deleting or editing a
+note does the same for the note's old text: it is overwritten in the database and the write-ahead
+log is emptied straight away. To remove every trace of Fledge's own data at once, stop Fledge
+(Ctrl+C in its window) and delete the `~/.fledge` folder.

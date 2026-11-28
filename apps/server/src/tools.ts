@@ -82,7 +82,10 @@ export function launchCommand(
   return { file: executable, args: [...args] };
 }
 
-export function defaultShell(): { file: string; args: string[] } {
+/** The shell for shell tabs: FLEDGE_SHELL (a path or a name on PATH) when set, else the system's usual one. */
+export function defaultShell(env: NodeJS.ProcessEnv = process.env): { file: string; args: string[] } {
+  const chosen = env.FLEDGE_SHELL?.trim();
+  if (chosen) return { file: findExecutable(chosen, env) ?? chosen, args: [] };
   if (isWindows) {
     const pwsh = findExecutable("pwsh");
     return { file: pwsh ?? "powershell.exe", args: ["-NoLogo"] };
