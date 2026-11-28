@@ -85,7 +85,7 @@ export function AgentArea({ sessionId, width, events, eventCount }: { sessionId:
   const checkAgain = async () => {
     setRechecking(true);
     try {
-      setRechecked(await client.getTools());
+      setRechecked(await client.getTools({ refresh: true }));
     } catch {
       // The launcher keeps the last answer; the panel's "still not found" line covers it.
     } finally {
@@ -192,6 +192,11 @@ export function AgentArea({ sessionId, width, events, eventCount }: { sessionId:
             hidden={terminal.id !== current?.id}
             className="min-h-0 flex-1 flex-col [&:not([hidden])]:flex"
           >
+            {terminal.commandCapture === "unavailable" && (
+              <p className="m-0 shrink-0 border-b border-line px-4 py-1 text-[12px] leading-5 text-fg-2">
+                Commands typed in this shell are not recorded. Fledge could not hook into it; it still sees file changes.
+              </p>
+            )}
             <TerminalView
               terminal={terminal}
               active={terminal.id === current?.id}

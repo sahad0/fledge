@@ -10,13 +10,14 @@ import { ReportBar } from "./ReportBar.tsx";
 import { ReportSheet } from "./ReportSheet.tsx";
 import { openedReport, type OpenedReport } from "./sharedReports.ts";
 
-/** In mock mode, /shared/sample-verified and /shared/sample-altered stand in for picked files. */
+/** In mock mode, /shared/sample-verified, -altered and -rescored stand in for picked files. */
 async function loadOpened(key: string, client: ReturnType<typeof useClient>): Promise<OpenedReport | null> {
   const kept = openedReport(key);
   if (kept !== null) return kept;
-  if (__FLEDGE_MOCK__ && (key === "sample-verified" || key === "sample-altered")) {
-    const { inspectSampleBundle } = await import("../../mock/sampleBundles.ts");
-    const kind = key === "sample-verified" ? "verified" : "altered";
+  if (__FLEDGE_MOCK__ && key.startsWith("sample-")) {
+    const { inspectSampleBundle, SAMPLE_BUNDLES } = await import("../../mock/sampleBundles.ts");
+    const kind = SAMPLE_BUNDLES.find((name) => `sample-${name}` === key);
+    if (kind === undefined) return null;
     return { inspection: await inspectSampleBundle(client, kind), fileName: `fledge-fix-cart-total-rounding-${kind}.fledge.json` };
   }
   return null;

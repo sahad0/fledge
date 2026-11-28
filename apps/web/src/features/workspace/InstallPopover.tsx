@@ -108,7 +108,7 @@ export function InstallPopover({ tool, checking, onCheckAgain }: { tool: ToolInf
           </div>
           {checked && !checking && (
             <p role="status" className="mt-2 mb-0 text-fg-2">
-              Still not found. Fledge looks for tools on your PATH and remembers the answer for a minute.
+              Still not found on your PATH.
             </p>
           )}
         </div>

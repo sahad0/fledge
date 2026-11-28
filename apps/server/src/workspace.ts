@@ -1,7 +1,9 @@
 import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 
-import type { FileTreeNode } from "@fledge/core";
+import { createHmac, randomBytes } from "node:crypto";
+
+import { isSecretPath, type FileTreeNode } from "@fledge/core";
 import { sha256Hex } from "@fledge/core/node";
 
 import { ApiError } from "./errors.ts";
@@ -62,7 +64,37 @@ export function decodeText(content: Uint8Array | null): string | null {
   return content === null || isBinary(content) ? null : Buffer.from(content).toString("utf8");
 }
 
-export function snapshotEntry(content: Uint8Array): SnapshotEntry {
+// Secret files are kept as one keyed hash per line, never as content: enough to count changed
+// lines, useless without the key, which lives only in this process. After a restart the old line
+// hashes no longer match the key, and a change is recorded without line counts.
+const LINE_KEY = randomBytes(32);
+const SECRET_HEADER = `fledge-secret-lines ${sha256Hex(LINE_KEY).slice(0, 12)}\n`;
+
+/** A secret file's content as keyed line hashes, with a header naming the key. */
+export function secretLines(content: Uint8Array | string): string {
+  const text = (typeof content === "string" ? content : Buffer.from(content).toString("utf8"))
+    .replace(/^\uFEFF/, "")
+    .replace(/\r\n/g, "\n");
+  const lines = text.split("\n").map((line) => createHmac("sha256", LINE_KEY).update(line).digest("hex").slice(0, 16));
+  return SECRET_HEADER + lines.join("\n");
+}
+
+/** The line hashes of a secret file's snapshot entry; null when made under another key. */
+export function secretText(entry: SnapshotEntry): string | null {
+  if (entry.content === null) return null;
+  const text = Buffer.from(entry.content).toString("utf8");
+  return text.startsWith(SECRET_HEADER) ? text.slice(SECRET_HEADER.length) : null;
+}
+
+/** `path` decides whether the file is a secret (only its name counts). */
+export function snapshotEntry(content: Uint8Array, path: string): SnapshotEntry {
+  if (isSecretPath(path)) {
+    return {
+      hash: sha256Hex(content),
+      size: content.length,
+      content: content.length <= MAX_FILE_BYTES ? Buffer.from(secretLines(content), "utf8") : null,
+    };
+  }
   return {
     hash: sha256Hex(content),
     size: content.length,
@@ -75,7 +107,7 @@ export async function readEntry(absolute: string): Promise<SnapshotEntry | null>
   try {
     const stat = await lstat(absolute);
     if (!stat.isFile()) return null;
-    return snapshotEntry(await readFile(absolute));
+    return snapshotEntry(await readFile(absolute), absolute);
   } catch {
     return null;
   }

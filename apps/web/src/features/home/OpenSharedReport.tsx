@@ -2,13 +2,11 @@ import { useRef, useState, type ChangeEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { useClient } from "../../api/context.tsx";
-import { ApiError, errorMessage } from "../../api/errors.ts";
+import { errorMessage } from "../../api/errors.ts";
 import { Button } from "../../components/ui/Button.tsx";
 import { InlineError } from "../../components/ui/States.tsx";
+import { BUNDLE_FILE_MESSAGES, readBundleFile } from "../../lib/bundleFile.ts";
 import { keepOpenedReport, sharedReportPath } from "../report/sharedReports.ts";
-
-/** The server refuses bundles over 20 MB (BUNDLE_MAX_BYTES); say so before uploading one. */
-const MAX_BYTES = 20 * 1024 * 1024;
 
 /** "Open a shared report": pick a bundle file, have the server check it, show it read-only. */
 export function OpenSharedReport() {
@@ -23,19 +21,15 @@ export function OpenSharedReport() {
     event.target.value = "";
     if (file === undefined) return;
     setError(null);
-    if (file.size > MAX_BYTES) {
-      setError(new ApiError("payload_too_large", "", 413));
-      return;
-    }
     setOpening(true);
     try {
-      let bundle: unknown;
-      try {
-        bundle = JSON.parse(await file.text());
-      } catch {
-        throw new ApiError("invalid_bundle", "", 400);
+      const read = await readBundleFile(file);
+      if (!read.ok) {
+        setError(new Error(BUNDLE_FILE_MESSAGES[read.problem]));
+        setOpening(false);
+        return;
       }
-      const inspection = await client.inspectBundle(bundle);
+      const inspection = await client.inspectBundle(read.bundle);
       navigate(sharedReportPath(keepOpenedReport({ inspection, fileName: file.name })));
     } catch (caught) {
       setError(caught);
@@ -58,6 +52,10 @@ export function OpenSharedReport() {
           ,{" "}
           <Link to={sharedReportPath("sample-altered")} className="text-fg-2 underline hover:text-fg">
             altered file
+          </Link>
+          ,{" "}
+          <Link to={sharedReportPath("sample-rescored")} className="text-fg-2 underline hover:text-fg">
+            rescored file
           </Link>
         </p>
       )}

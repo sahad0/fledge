@@ -9,6 +9,7 @@ export * from "./diff.ts";
 export * from "./events.ts";
 export * from "./hygiene.ts";
 export * from "./notes.ts";
+export * from "./paths.ts";
 export * from "./report.ts";
 export * from "./session.ts";
 export * from "./task.ts";

@@ -26,11 +26,9 @@ export function webBuildNeeded(): boolean {
 if (import.meta.main) {
   if (webBuildNeeded()) {
     console.log("Building the Fledge UI…");
-    // pnpm is a .cmd shim on Windows, which only a shell can run.
-    const result = spawnSync("pnpm", ["--filter", "@fledge/web", "build"], {
-      stdio: "inherit",
-      shell: process.platform === "win32",
-    });
+    // pnpm is a .cmd shim on Windows, which only a shell can run. The command is a fixed
+    // string because Node warns about passing separate arguments through a shell.
+    const result = spawnSync("pnpm --filter @fledge/web build", { stdio: "inherit", shell: true });
     if (result.status !== 0) {
       console.error("The UI build failed; fix the error above and run pnpm start again.");
       process.exit(result.status ?? 1);

@@ -61,10 +61,12 @@ export type ToolKind = z.infer<typeof ToolKind>;
 export const EditActor = z.enum(["agent", "human"]);
 export type EditActor = z.infer<typeof EditActor>;
 
-export const TestOrigin = z.enum(["agent", "app", "mcp"]);
+/** `user`: the candidate ran it by hand in a shell tab. */
+export const TestOrigin = z.enum(["agent", "app", "mcp", "user"]);
 export type TestOrigin = z.infer<typeof TestOrigin>;
 
-export const CommitOrigin = z.enum(["agent", "detected"]);
+/** `user`: committed by hand in a shell tab; `detected`: seen by git, nobody on record ran it. */
+export const CommitOrigin = z.enum(["agent", "detected", "user"]);
 export type CommitOrigin = z.infer<typeof CommitOrigin>;
 
 // Typed views of `data` per event type, for writers. Readers (analysis) treat data as loose JSON.
@@ -105,6 +107,7 @@ export interface EventDataByType {
     failed: boolean;
     durationMs: number | null;
     output: string;
+    terminalId?: string;
   };
   "test.run": {
     itemId: string | null;
@@ -114,12 +117,14 @@ export interface EventDataByType {
     ok: boolean;
     runner: string;
     origin: TestOrigin;
+    terminalId?: string;
   };
   "git.commit": {
     sha: string;
     message: string;
     filesChanged: number | null;
     origin: CommitOrigin;
+    terminalId?: string;
   };
 }
 

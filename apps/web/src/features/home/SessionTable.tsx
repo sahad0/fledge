@@ -1,9 +1,10 @@
 import type { SessionSummary } from "@fledge/core";
 import { Link } from "react-router";
 
+import { Tooltip } from "../../components/ui/Tooltip.tsx";
 import { useNow } from "../../hooks/useNow.ts";
 import { agentLabel } from "../../lib/agents.ts";
-import { baseName, formatDuration, msBetween } from "../../lib/format.ts";
+import { formatDuration, msBetween, workspaceLabel } from "../../lib/format.ts";
 
 export function sessionHref(session: Pick<SessionSummary, "id" | "status">): string {
   const base = `/sessions/${encodeURIComponent(session.id)}`;
@@ -13,7 +14,7 @@ export function sessionHref(session: Pick<SessionSummary, "id" | "status">): str
 const started = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /** Dense, ruled rows; the whole row opens the workspace (recording) or the report (ended). */
-export function SessionTable({ sessions }: { sessions: ReadonlyArray<SessionSummary> }) {
+export function SessionTable({ sessions, onDelete }: { sessions: ReadonlyArray<SessionSummary>; onDelete: (session: SessionSummary) => void }) {
   const now = useNow(30_000);
   const head = "h-8 pr-4 text-left text-[12px] font-medium text-fg-3 last:pr-0";
   const cell = "h-9 pr-4 whitespace-nowrap last:pr-0";
@@ -21,11 +22,12 @@ export function SessionTable({ sessions }: { sessions: ReadonlyArray<SessionSumm
     <table className="w-full table-fixed border-collapse">
       <colgroup>
         <col />
-        <col className="w-[148px]" />
+        <col className="w-[128px]" />
+        <col className="w-[100px]" />
         <col className="w-[104px]" />
-        <col className="w-[108px]" />
-        <col className="w-[72px]" />
-        <col className="w-[96px]" />
+        <col className="w-[68px]" />
+        <col className="w-[112px]" />
+        <col className="w-[48px]" />
       </colgroup>
       <thead>
         <tr className="border-b border-line">
@@ -35,6 +37,9 @@ export function SessionTable({ sessions }: { sessions: ReadonlyArray<SessionSumm
           <th scope="col" className={head}>Started</th>
           <th scope="col" className={`${head} text-right`}>Duration</th>
           <th scope="col" className={`${head} pl-4`}>Status</th>
+          <th scope="col" className={head}>
+            <span className="sr-only">Actions</span>
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -53,7 +58,7 @@ export function SessionTable({ sessions }: { sessions: ReadonlyArray<SessionSumm
                 </Link>
               </td>
               <td className={`${cell} truncate font-mono text-[12px] text-fg-2`} title={session.workspaceRoot}>
-                {baseName(session.workspaceRoot)}
+                {workspaceLabel(session)}
               </td>
               <td className={`${cell} truncate text-fg-2`}>{agentLabel(session.provider)}</td>
               <td className={`${cell} font-mono text-[12px] text-fg-2`}>{started.format(Date.parse(session.createdAt))}</td>
@@ -61,7 +66,7 @@ export function SessionTable({ sessions }: { sessions: ReadonlyArray<SessionSumm
               <td className={`${cell} pl-4`}>
                 {recording ? (
                   <span className="flex items-center gap-2 text-fg">
-                    <i aria-hidden="true" className="size-1.5 rounded-full bg-rec" />
+                    <i aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-rec" />
                     recording
                   </span>
                 ) : session.hasGap ? (
@@ -70,6 +75,27 @@ export function SessionTable({ sessions }: { sessions: ReadonlyArray<SessionSumm
                   </span>
                 ) : (
                   <span className="text-fg-2">ended</span>
+                )}
+              </td>
+              <td className={`${cell} text-right`}>
+                {/* Above the row's link overlay, so it takes its own clicks. */}
+                {recording ? (
+                  <Tooltip content="Finish this session before deleting it." align="end">
+                    {(describedBy) => (
+                      <button type="button" aria-disabled="true" {...describedBy} className="relative z-10 text-[12px] text-fg-3">
+                        Delete
+                      </button>
+                    )}
+                  </Tooltip>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onDelete(session)}
+                    aria-label={`Delete ${session.taskTitle ?? session.title}`}
+                    className="relative z-10 text-[12px] text-fg-2 hover:text-fg hover:underline"
+                  >
+                    Delete
+                  </button>
                 )}
               </td>
             </tr>

@@ -1,4 +1,4 @@
-import { diffTexts, type TerminalInfo, type TerminalKind, type TerminalServerMessage } from "@fledge/core";
+import { diffTexts, type CommandCapture, type TerminalInfo, type TerminalKind, type TerminalServerMessage } from "@fledge/core";
 
 import type { MockStore } from "./store.ts";
 
@@ -30,9 +30,18 @@ export class MockTerminal {
   /** The agent is waiting on a permission prompt; the next line typed answers it. */
   #awaiting: string | null = null;
 
-  constructor(store: MockStore, sessionId: string, kind: TerminalKind, id: string, count: number, history?: MockHistory) {
+  constructor(
+    store: MockStore,
+    sessionId: string,
+    kind: TerminalKind,
+    id: string,
+    count: number,
+    history?: MockHistory,
+    capture: CommandCapture = "active",
+  ) {
     this.#store = store;
     this.info = {
+      commandCapture: kind === "shell" ? capture : null,
       id,
       sessionId,
       kind,
@@ -52,7 +61,7 @@ export class MockTerminal {
     }
     this.#write(
       kind === "shell"
-        ? `${DIM}Mock shell. Try ls, pytest, git status or exit.${RESET}\r\n`
+        ? `${DIM}Mock shell. Try ls, pytest, git status, git commit or exit.${RESET}\r\n`
         : `${GREEN}●${RESET} ${LABELS[kind]} (mock)\r\n${DIM}  Type a prompt and press Enter. Fledge records it, and the agent makes a small edit.${RESET}\r\n\r\n`,
     );
     this.#prompt();
@@ -179,6 +188,8 @@ export class MockTerminal {
       output = Object.keys(mock?.files ?? {}).sort().join("\r\n");
     } else if (command === "git" && line.includes("status")) {
       output = "On branch main\r\nChanges not staged for commit:\r\n  modified:   api/payments.py\r\n\r\nUntracked files:\r\n  api/refunds.py\r\n  tests/test_refunds.py";
+    } else if (command === "git" && line.includes("commit")) {
+      output = "[main 5e1d2c3] Add the owner check\r\n 1 file changed, 4 insertions(+)";
     } else if (command === "pytest") {
       output = `${GREEN}....${RESET}\r\n4 passed in 0.41s`;
     } else {
@@ -186,14 +197,26 @@ export class MockTerminal {
       exitCode = 127;
     }
     this.#write(`${output}\r\n`);
-    this.#store.append(this.info.sessionId, "command.run", "user", null, {
-      itemId: null,
-      command: line,
-      exitCode,
-      failed: exitCode !== 0,
-      durationMs: 120,
-      output: output.replaceAll("\r\n", "\n"),
-    });
+    // Like the server: a shell tab that could not be integrated records no commands at all.
+    if (this.info.commandCapture === "active") {
+      const session = this.info.sessionId;
+      const terminalId = this.info.id;
+      this.#store.append(session, "command.run", "user", null, {
+        itemId: null,
+        command: line,
+        exitCode,
+        failed: exitCode !== 0,
+        durationMs: 120,
+        output: output.replaceAll("\r\n", "\n"),
+        terminalId,
+      });
+      if (command === "pytest") {
+        this.#store.append(session, "test.run", "user", null, { itemId: null, command: line, passed: 4, failed: 0, ok: true, runner: "pytest", origin: "user", terminalId });
+      }
+      if (command === "git" && line.includes("commit")) {
+        this.#store.append(session, "git.commit", "user", null, { sha: "5e1d2c3a9b", message: "Add the owner check", filesChanged: 1, origin: "user", terminalId });
+      }
+    }
     this.#prompt();
   }
 }

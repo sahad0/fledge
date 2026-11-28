@@ -132,9 +132,9 @@ export function toolInfo(spec: ToolSpec, installed: boolean, version: string | n
 let cache: { at: number; tools: ToolInfo[] } | null = null;
 const CACHE_MS = 60_000;
 
-/** Which agent CLIs are installed, with versions. Cached for a minute. */
-export async function detectTools(): Promise<ToolInfo[]> {
-  if (cache !== null && Date.now() - cache.at < CACHE_MS) return cache.tools;
+/** Which agent CLIs are installed, with versions. Cached for a minute unless `refresh`. */
+export async function detectTools(refresh = false): Promise<ToolInfo[]> {
+  if (!refresh && cache !== null && Date.now() - cache.at < CACHE_MS) return cache.tools;
   const tools = await Promise.all(
     TOOL_SPECS.map(async (spec): Promise<ToolInfo> => {
       if (spec.executable === null) {

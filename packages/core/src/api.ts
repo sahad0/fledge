@@ -38,6 +38,7 @@ export const API_ERROR_CODES = [
   "payload_too_large",
   "session_not_found",
   "session_ended",
+  "session_recording",
   "workspace_not_found",
   "not_a_git_repo",
   "invalid_task",
@@ -94,7 +95,7 @@ export interface ToolInfo {
   readonly installUrl: string | null;
 }
 
-/** GET /api/tools */
+/** GET /api/tools (cached one minute; `?refresh=1` checks again) */
 export interface ToolsResponse {
   readonly tools: ReadonlyArray<ToolInfo>;
 }
@@ -127,6 +128,23 @@ export interface ListSessionsResponse {
 
 /** GET /api/sessions/:id, POST /api/sessions/:id/end */
 export type SessionResponse = SessionDetail;
+
+/** DELETE /api/sessions/:id: ended sessions only (409 `session_recording` while recording). */
+export interface DeleteSessionResponse {
+  readonly sessionId: string;
+  readonly deleted: true;
+}
+
+/** The exact text `DELETE /api/sessions` needs in `confirm`, so nothing erases everything by accident. */
+export const DELETE_ALL_CONFIRMATION = "delete all my Fledge data";
+
+/** DELETE /api/sessions: every session, recording or not, and its files. Practice folders stay. */
+export const DeleteAllRequest = z.object({ confirm: z.literal(DELETE_ALL_CONFIRMATION) });
+export type DeleteAllRequest = z.infer<typeof DeleteAllRequest>;
+
+export interface DeleteAllResponse {
+  readonly deletedSessions: number;
+}
 
 /** GET /api/sessions/:id/events?afterSeq=-1&limit=500 (limit 1..2000) */
 export interface EventPage {
@@ -397,6 +415,13 @@ export const CreateTerminalRequest = z.object({
 });
 export type CreateTerminalRequest = z.infer<typeof CreateTerminalRequest>;
 
+/**
+ * Whether Fledge records the commands typed in a shell tab. `pending` until the shell reports in,
+ * `active` once it has, `unavailable` when the shell could not be integrated (only file changes
+ * are seen then). Null for agent terminals, whose commands come from the agent's own hooks.
+ */
+export type CommandCapture = "pending" | "active" | "unavailable";
+
 export interface TerminalInfo {
   readonly id: string;
   readonly sessionId: string;
@@ -408,6 +433,7 @@ export interface TerminalInfo {
   readonly status: "running" | "exited";
   readonly exitCode: number | null;
   readonly createdAt: string;
+  readonly commandCapture: CommandCapture | null;
 }
 
 /** GET /api/sessions/:id/terminals (terminals live in memory; a server restart ends them) */

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { openDatabase } from "./db.ts";
 import { appBrowserCandidates, openCommand } from "./launcher.ts";
-import { TOOL_SPECS, toolInfo } from "./tools.ts";
+import { detectTools, TOOL_SPECS, toolInfo } from "./tools.ts";
 
 describe("launcher", () => {
   it("prefers Edge, then Chrome, in the usual Windows install folders", () => {
@@ -36,6 +36,17 @@ describe("launcher", () => {
   });
 });
 
+describe("tool check", () => {
+  it("serves the cached list for a minute unless asked to refresh", async () => {
+    const first = await detectTools();
+    expect(await detectTools()).toBe(first);
+    const fresh = await detectTools(true);
+    expect(fresh).not.toBe(first);
+    expect(fresh).toEqual(first);
+    expect(await detectTools()).toBe(fresh);
+  });
+});
+
 describe("tool install hints", () => {
   it("offers the install command and page only for a missing tool, never for the shell", () => {
     for (const spec of TOOL_SPECS) {
@@ -52,7 +63,7 @@ describe("tool install hints", () => {
 });
 
 describe("database upgrade", () => {
-  it("adds the branch column and notes table to a database from before them", () => {
+  it("upgrades a database from before branches, notes and dropped file copies", () => {
     const dir = mkdtempSync(join(tmpdir(), "fledge-db-"));
     const file = join(dir, "fledge.sqlite");
     try {
@@ -61,13 +72,18 @@ describe("database upgrade", () => {
         id TEXT PRIMARY KEY, title TEXT NOT NULL, workspace_root TEXT NOT NULL, provider TEXT, model TEXT,
         created_at TEXT NOT NULL, ended_at TEXT, has_gap INTEGER NOT NULL DEFAULT 0, start_head TEXT,
         head_sha TEXT, task_json TEXT, hook_token TEXT NOT NULL UNIQUE)`);
-      old.exec("INSERT INTO sessions (id, title, workspace_root, created_at, hook_token) VALUES ('s', 't', '/w', 'now', 'h')");
+      old.exec("INSERT INTO sessions (id, title, workspace_root, created_at, ended_at, hook_token) VALUES ('s', 't', '/w', 'now', 'later', 'h')");
+      old.exec(`CREATE TABLE snapshots (session TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, hash TEXT NOT NULL,
+        size INTEGER NOT NULL, content BLOB, PRIMARY KEY (session, kind, path)) WITHOUT ROWID`);
+      old.exec("INSERT INTO snapshots VALUES ('s', 'start', 'a.txt', 'h', 3, x'616263')");
       old.close();
 
       const db = openDatabase(file);
       const row = db.prepare("SELECT id, branch FROM sessions").get() as { id: string; branch: string | null };
       expect(row).toEqual({ id: "s", branch: null });
       expect(db.prepare("SELECT COUNT(*) AS n FROM notes").get()).toEqual({ n: 0 });
+      // An ended session keeps only hashes of its files.
+      expect(db.prepare("SELECT hash, content FROM snapshots").get()).toEqual({ hash: "h", content: null });
       db.close();
       // Opening again is a no-op.
       openDatabase(file).close();

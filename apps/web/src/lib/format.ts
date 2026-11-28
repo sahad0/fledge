@@ -50,6 +50,15 @@ export function baseName(path: string): string {
   return parts.at(-1) ?? path;
 }
 
+/**
+ * The workspace folder's name: the server's `workspaceName` when it sends one, else the last path
+ * segment (sessions and files from before the field existed). Never the absolute path.
+ */
+export function workspaceLabel(session: { readonly workspaceRoot: string; readonly workspaceName?: string | null }): string {
+  const name = session.workspaceName?.trim();
+  return name ? name : baseName(session.workspaceRoot);
+}
+
 export function truncate(text: string, max: number): string {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;

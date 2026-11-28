@@ -41,7 +41,12 @@ describe("mock client", () => {
     expect(events.some((event) => event.type === "file.edit" && event.data.actor === "human")).toBe(true);
     const tests = events.filter((event) => event.type === "test.run").map((event) => event.data.ok);
     expect(tests.indexOf(false)).toBeLessThan(tests.lastIndexOf(true));
-    expect((await client.listTerminals(live.id)).terminals.map((terminal) => terminal.kind)).toEqual(["claude", "codex"]);
+    const open = (await client.listTerminals(live.id)).terminals;
+    expect(open.map((terminal) => [terminal.kind, terminal.commandCapture])).toEqual([
+      ["claude", null],
+      ["codex", null],
+      ["shell", "unavailable"],
+    ]);
 
     const spike = sessions.find((session) => session.title === "Try the parser")!;
     const report = await client.getReport(spike.id);
@@ -54,6 +59,18 @@ describe("mock client", () => {
     const missing = tools.find((tool) => !tool.installed);
     expect(missing?.installCommand).toBeTruthy();
     expect(missing?.installUrl).toMatch(/^https:\/\//);
+  });
+
+  it("deletes ended sessions only, and everything when asked", async () => {
+    const client = createMockClient();
+    const { sessions } = await client.listSessions();
+    const live = sessions.find((session) => session.status === "recording")!;
+    const ended = sessions.find((session) => session.status === "ended")!;
+    await expect(client.deleteSession(live.id)).rejects.toMatchObject({ code: "session_recording", status: 409 });
+    expect(await client.deleteSession(ended.id)).toEqual({ sessionId: ended.id, deleted: true });
+    expect((await client.listSessions()).sessions.some((session) => session.id === ended.id)).toBe(false);
+    expect((await client.deleteAllSessions()).deletedSessions).toBe(sessions.length - 1);
+    expect((await client.listSessions()).sessions).toEqual([]);
   });
 
   it("lists practice tasks and starts a session on a fresh practice workspace", async () => {
@@ -86,7 +103,10 @@ describe("mock client", () => {
     expect(altered.verified.chainOk).toBe(false);
     expect(altered.verified.firstBrokenSeq).not.toBeNull();
     expect(altered.verified.reportMatches).toBe(false);
-  });
+    const rescored = await inspectSampleBundle(client, "rescored");
+    expect(rescored.verified).toMatchObject({ chainOk: true, firstBrokenSeq: null, reportMatches: false });
+    // Many calls, each with the mock's simulated latency.
+  }, 20_000);
 
   it("shows changes for the recording session and records a saved edit", async () => {
     const client = createMockClient();

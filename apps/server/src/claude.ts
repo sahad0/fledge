@@ -9,9 +9,11 @@ import {
   eventInput,
   formatUnifiedDiff,
   hunkStats,
+  isSecretPath,
   unifiedDiffStats,
   type DiffHunk,
   type EventInput,
+  type Json,
   type ToolKind,
 } from "@fledge/core";
 import { sha256Hex } from "@fledge/core/node";
@@ -20,6 +22,8 @@ import { z } from "zod";
 import { toWorkspacePath } from "./workspace.ts";
 
 export const PROVIDER = "claude";
+
+const SECRET_WITHHELD = "[secret file content withheld]";
 
 const HOOKED_EVENTS = [
   "UserPromptSubmit",
@@ -251,6 +255,13 @@ function planEvents(payload: ClaudeHookPayload, ctx: HookContext): HookPlan | nu
   const tool = payload.tool_name ?? "unknown";
   const itemId = payload.tool_use_id ?? null;
   const input = asRecord(payload.tool_input);
+  // A tool reading or writing a secret file (.env, keys) would put its content in the log: keep
+  // only the path, never the content, in its inputs, outputs and diff.
+  const secretPath = [input.file_path, input.notebook_path, input.path].find(
+    (value): value is string => typeof value === "string" && isSecretPath(value),
+  );
+  const toolInput = (): Json =>
+    secretPath === undefined ? boundedJson(payload.tool_input) : { file_path: secretPath, content: SECRET_WITHHELD };
 
   switch (payload.hook_event_name) {
     case "UserPromptSubmit": {
@@ -282,7 +293,7 @@ function planEvents(payload: ClaudeHookPayload, ctx: HookContext): HookPlan | nu
           eventInput("tool.call", {
             ...base,
             source: "agent",
-            data: { itemId, tool, kind: toolKind(tool), input: boundedJson(payload.tool_input) },
+            data: { itemId, tool, kind: toolKind(tool), input: toolInput() },
           }),
         ],
         touches: [],
@@ -297,7 +308,7 @@ function planEvents(payload: ClaudeHookPayload, ctx: HookContext): HookPlan | nu
           eventInput("tool.call", {
             ...base,
             source: "agent",
-            data: { itemId: null, tool, kind: "approval", input: boundedJson(payload.tool_input) },
+            data: { itemId: null, tool, kind: "approval", input: toolInput() },
           }),
         ],
         touches: [],
@@ -320,7 +331,10 @@ function planEvents(payload: ClaudeHookPayload, ctx: HookContext): HookPlan | nu
             tool,
             status,
             durationMs,
-            output: boundedJson(failedTool ? (payload.error ?? null) : payload.tool_response),
+            output:
+              secretPath !== undefined && !failedTool
+                ? SECRET_WITHHELD
+                : boundedJson(failedTool ? (payload.error ?? null) : payload.tool_response),
             ...(approval === null ? {} : { approval }),
           },
         }),
@@ -341,7 +355,7 @@ function planEvents(payload: ClaudeHookPayload, ctx: HookContext): HookPlan | nu
                 path,
                 additions: edit.additions,
                 deletions: edit.deletions,
-                diff: edit.diff,
+                diff: isSecretPath(path) ? null : edit.diff,
                 actor: "agent",
               },
             }),

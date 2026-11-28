@@ -13,6 +13,7 @@ function summary(overrides: Partial<SessionSummary> = {}): SessionSummary {
     id: sessionId,
     title: "Fix the cart total",
     workspaceRoot: "/work/cart",
+    workspaceName: "cart",
     provider: "claude",
     model: null,
     createdAt: at(0),
@@ -268,6 +269,27 @@ describe("scoreSession", () => {
     );
     expect(byHand.evidence).toEqual({ sufficient: true, reasons: [] });
     expect(byHand.overallScore).not.toBeNull();
+  });
+
+  it("counts a test the candidate ran by hand in a shell tab as verification, like the app's test button", () => {
+    const run = (origin: string) =>
+      scoreSession(
+        summary(),
+        log([
+          [0, "session.start", {}],
+          [5, "prompt.submitted", prompt("Fix the rounding bug in src/cart.js and run the tests.")],
+          [9, "file.edit", edit("src/cart.js")],
+          [20, "command.run", { itemId: "c", command: "npm test", exitCode: 0, failed: false, durationMs: 900, output: "" }],
+          [20, "test.run", { ...test(4, 0), origin }],
+          [30, "prompt.submitted", prompt("Thanks, now commit.")],
+        ]),
+      );
+    for (const origin of ["user", "app"]) {
+      const report = run(origin);
+      expect(scores(report).verification, origin).toBe(100);
+      expect(metric(report, "blind_accepts"), origin).toBe(0);
+      expect(metric(report, "tests"), origin).toBe(1);
+    }
   });
 
   it("keeps human edits out of agent verification and counts them separately", () => {

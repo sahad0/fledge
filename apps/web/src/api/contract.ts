@@ -6,6 +6,9 @@ import type * as Core from "@fledge/core";
 const WS_PROTOCOL: typeof Core.WS_PROTOCOL = "fledge.v1";
 const WS_TOKEN_PROTOCOL_PREFIX: typeof Core.WS_TOKEN_PROTOCOL_PREFIX = "fledge.token.";
 
+/** The exact text the delete-everything route needs, so nothing erases all sessions by accident. */
+export const DELETE_ALL_CONFIRMATION: typeof Core.DELETE_ALL_CONFIRMATION = "delete all my Fledge data";
+
 /** Longest candidate note the server accepts, in characters. */
 export const NOTE_MAX_CHARS: typeof Core.NOTE_MAX_CHARS = 2_000;
 

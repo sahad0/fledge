@@ -35,8 +35,9 @@ const SCHEMA = `
   CREATE TRIGGER IF NOT EXISTS events_reject_update BEFORE UPDATE ON events
   BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
 
-  CREATE TRIGGER IF NOT EXISTS events_reject_delete BEFORE DELETE ON events
-  BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
+  -- A session being deleted as a whole: the only time its events may be deleted. Rows live only
+  -- inside the deleting transaction.
+  CREATE TABLE IF NOT EXISTS deleting_sessions (session TEXT PRIMARY KEY);
 
   -- Idempotency keys: a hook replay or a commit already logged writes nothing twice.
   CREATE TABLE IF NOT EXISTS recorded_items (
@@ -80,6 +81,16 @@ export function openDatabase(file: string): DatabaseSync {
   db.exec("PRAGMA busy_timeout = 5000;");
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA);
+  // Recreated on every open, so databases from before whole-session deletion get the new rule.
+  db.exec(`
+    DROP TRIGGER IF EXISTS events_reject_delete;
+    CREATE TRIGGER events_reject_delete BEFORE DELETE ON events
+    WHEN NOT EXISTS (SELECT 1 FROM deleting_sessions d WHERE d.session = OLD.session)
+    BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
+  `);
+  // Sessions that ended before Fledge dropped file copies at the end lose them now.
+  db.exec(`UPDATE snapshots SET content = NULL WHERE content IS NOT NULL
+    AND session IN (SELECT id FROM sessions WHERE ended_at IS NOT NULL)`);
   for (const { table, column, type } of ADDED_COLUMNS) {
     const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
     if (!columns.some((entry) => entry.name === column)) {

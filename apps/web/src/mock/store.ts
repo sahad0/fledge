@@ -36,10 +36,11 @@ export const REFUND_TASK: Task = {
   timeLimitMinutes: 60,
 };
 
-function summary(log: LogBuilder, base: Omit<SessionDetail, "eventCount" | "lastSeq" | "firstActivityAt">): SessionDetail {
+function summary(log: LogBuilder, base: Omit<SessionDetail, "eventCount" | "lastSeq" | "firstActivityAt" | "workspaceName">): SessionDetail {
   const events = log.events;
   return {
     ...base,
+    workspaceName: base.workspaceRoot.split(/[\\/]+/).filter(Boolean).at(-1) ?? base.workspaceRoot,
     eventCount: events.length,
     lastSeq: events.at(-1)?.seq ?? null,
     firstActivityAt: events.find((event) => event.type !== "session.start")?.ts ?? null,

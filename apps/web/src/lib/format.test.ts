@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { baseName, formatClock, formatCountdown, formatDuration, msBetween, truncate } from "./format.ts";
+import { baseName, formatClock, formatCountdown, formatDuration, msBetween, truncate, workspaceLabel } from "./format.ts";
 
 describe("formatClock", () => {
   it("pads minutes and seconds", () => {
@@ -43,6 +43,11 @@ describe("small helpers", () => {
   it("takes the last segment of Windows and POSIX paths", () => {
     expect(baseName("C:\\Users\\you\\code\\payments-api")).toBe("payments-api");
     expect(baseName("/home/you/code/shop-cart/")).toBe("shop-cart");
+  });
+  it("names the workspace from workspaceName, else the last path segment", () => {
+    expect(workspaceLabel({ workspaceRoot: "C:\\Users\\you\\code\\payments-api", workspaceName: "payments" })).toBe("payments");
+    expect(workspaceLabel({ workspaceRoot: "C:\\Users\\you\\code\\payments-api" })).toBe("payments-api");
+    expect(workspaceLabel({ workspaceRoot: "shop-cart", workspaceName: " " })).toBe("shop-cart");
   });
   it("truncates on one line", () => {
     expect(truncate("a\n  b c", 10)).toBe("a b c");

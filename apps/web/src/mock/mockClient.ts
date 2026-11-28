@@ -150,6 +150,8 @@ export function createMockClient(): FledgeClient {
   const seeded = [
     new MockTerminal(store, REFUND_SESSION_ID, "claude", REFUND_CLAUDE_TERMINAL, 1, { screen: REFUND_CLAUDE_SCREEN, awaiting: "Bash" }),
     new MockTerminal(store, REFUND_SESSION_ID, "codex", "8a4d0b6e-codex", 1),
+    // A shell Fledge could not hook into, so its tab says commands there are not recorded.
+    new MockTerminal(store, REFUND_SESSION_ID, "shell", "c47d19e2-shell", 1, undefined, "unavailable"),
   ];
   for (const terminal of seeded) terminals.set(terminal.info.id, terminal);
 
@@ -233,6 +235,7 @@ export function createMockClient(): FledgeClient {
         id,
         title,
         workspaceRoot: request.workspaceRoot,
+        workspaceName: request.workspaceRoot.split(/[\\/]+/).filter(Boolean).at(-1) ?? request.workspaceRoot,
         provider: request.provider ?? null,
         model: null,
         createdAt: new Date().toISOString(),
@@ -373,9 +376,25 @@ export function createMockClient(): FledgeClient {
         bundledScoringVersion: valid.report.scoringVersion,
       };
     },
-    async getTools() {
-      await latency();
+    async getTools(options) {
+      // A refresh looks again, which takes a moment on a real machine; nothing gets installed here.
+      await (options?.refresh ? wait(900) : latency());
       return { tools: TOOLS };
+    },
+    async deleteSession(id) {
+      await latency();
+      const mock = session(id);
+      if (mock.detail.status === "recording") fail("session_recording", "Finish the session before deleting it.", 409);
+      store.sessions.delete(id);
+      return { sessionId: id, deleted: true };
+    },
+    async deleteAllSessions() {
+      await wait(500);
+      const deletedSessions = store.sessions.size;
+      for (const terminal of terminals.values()) terminal.kill();
+      terminals.clear();
+      store.sessions.clear();
+      return { deletedSessions };
     },
     async getFileTree(id) {
       await latency();

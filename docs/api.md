@@ -72,7 +72,7 @@ Every non-2xx response has this body:
 | 403 | `forbidden` (Host or Origin) |
 | 404 | `not_found`, `session_not_found`, `file_not_found`, `terminal_not_found`, `task_not_found`, `note_not_found` |
 | 405 | `method_not_allowed` |
-| 409 | `session_ended` (writes, tests and terminals on an ended session) |
+| 409 | `session_ended` (writes, tests and terminals on an ended session), `session_recording` (deleting a session that still records) |
 | 413 | `payload_too_large` (8 MB API bodies, 20 MB for `POST /api/bundles/inspect`), `file_too_large` (files over 1 MB) |
 | 500 | `internal` |
 
@@ -87,7 +87,7 @@ Every non-2xx response has this body:
   whether Fledge records the tool's actions (only Claude Code today). For a tool that is not
   installed, `installCommand` is the official install command as text (Fledge never runs it) and
   `installUrl` its official install page; both are null when the tool is installed. Cached for
-  one minute.
+  one minute; `GET /api/tools?refresh=1` checks again now (after the user installed a tool).
 - `GET /api/mcp` → `{ url, token, tools }` for configuring an outside MCP client.
 
 ### Sessions
@@ -103,13 +103,23 @@ Every non-2xx response has this body:
   branch checked out at session start, null on a detached HEAD).
 - `POST /api/sessions/:id/end` → `SessionDetail`. Runs a final ground-truth pass, kills the
   session's terminals and appends `session.end`. Ending twice returns the ended session.
+- `DELETE /api/sessions/:id` → `{ sessionId, deleted: true }`. Removes an ended session for good:
+  its events, notes, workspace snapshots and its files under `FLEDGE_HOME/sessions/<id>`, in one
+  database transaction (the files right after). 409 `session_recording` while it still records:
+  end it first. The workspace folder itself is never touched.
+- `DELETE /api/sessions` `{ confirm: "delete all my Fledge data" }` (exactly that text,
+  `DELETE_ALL_CONFIRMATION`) → `{ deletedSessions }`. Kills the terminals of recording sessions,
+  then deletes every session as above and everything under `FLEDGE_HOME/sessions`. Practice
+  workspaces and any other workspace are the user's own files and stay. Any other body is a
+  `bad_request`.
 - `GET /api/sessions/:id/task` → `{ task: Task | null }`.
 - `GET /api/sessions/:id/events?afterSeq=-1&limit=500` → `{ events, nextAfterSeq }`. Pages in
   seq order; pass `nextAfterSeq` as `afterSeq` for the next page; null means the end. Limit 1 to 2000.
 - `GET /api/sessions/:id/verify` → `{ sessionId, checked, firstBrokenSeq, ok }`, re-hashing the log.
 - `GET /api/sessions/:id/report` → `Report`, computed on request (see below).
 
-`SessionSummary` fields: `id`, `title`, `workspaceRoot`, `provider`, `model`, `createdAt`,
+`SessionSummary` fields: `id`, `title`, `workspaceRoot`, `workspaceName` (the folder name, for
+display), `provider`, `model`, `createdAt`,
 `firstActivityAt` (first event after `session.start`; null before), `endedAt`, `status`
 (`recording` | `ended`), `eventCount`, `lastSeq`, `hasGap`, `startHeadSha`, `taskId`, `taskTitle`.
 A time-limit countdown can use `task.timeLimitMinutes` from `createdAt` or `firstActivityAt`.
@@ -158,7 +168,10 @@ event, null for the whole session. `text` is trimmed, 1 to 2,000 characters.
 - `GET /api/sessions/:id/bundle` → `ReportBundle` `{ format: "fledge.bundle", formatVersion: 1,
   exportedAt, session: SessionDetail, events: FledgeEvent[], report: Report, notes, headHash }`:
   one JSON document holding the session (summary, task, branch), every event in seq order, the
-  report, the notes and the hash of the last event. Sent with
+  report, the notes and the hash of the last event. The bundle never carries the absolute
+  workspace path: `session.workspaceRoot` and `report.session.workspaceRoot` hold the folder name
+  (as `workspaceName` does). Events of sessions recorded before path scrubbing (see Events) keep
+  the paths they were recorded with. Sent with
   `content-disposition: attachment; filename="fledge-<task or session>-<date>.fledge.json"`.
 - `POST /api/bundles/inspect` with a `ReportBundle` as the body (up to 20 MB) →
   `InspectBundleResponse` `{ verified: { chainOk, firstBrokenSeq, checked, reportMatches },
@@ -190,7 +203,8 @@ symlinks that leave the workspace are rejected with `path_outside_workspace`.
 - `GET /api/sessions/:id/changes` → `{ files: FileChange[] }`: the workspace now versus the
   session start, per changed file: `{ path, status: "added" | "modified" | "deleted", additions,
   deletions, diff, binary, changedBy, lastChangedBy, lastChangedAt }`. `diff` is a unified diff
-  (null for binary or files over 1 MB). `changedBy` lists who the log says edited the file
+  (null for binary files, files over 1 MB, secret files, and after the session ended, when Fledge
+  drops its copies of the files). `changedBy` lists who the log says edited the file
   (`agent`, `human`, or empty when no edit is on record yet).
 
 ### Tests
@@ -209,12 +223,26 @@ Terminals are pseudo-terminals (node-pty) running in the workspace. They live in
 a server restart ends them.
 
 - `POST /api/sessions/:id/terminals` `{ kind: "claude" | "codex" | "gemini" | "shell", cols?, rows? }`
-  → 201 `TerminalInfo` `{ id, sessionId, kind, title, pid, cols, rows, status, exitCode, createdAt }`.
+  → 201 `TerminalInfo` `{ id, sessionId, kind, title, pid, cols, rows, status, exitCode, createdAt,
+  commandCapture }`.
   Defaults 120 x 32. `claude` runs `claude --settings <file>` with Fledge's recording hooks (no user
   or project Claude config is touched); `shell` runs PowerShell on Windows (pwsh if installed) or
   `$SHELL` elsewhere. Records a `tool.call` with `tool: "launch:<kind>"`, source `user` and
   `data.terminalId` set to the new terminal's id.
   Errors: `tool_not_installed`, `session_ended`.
+
+  **Commands typed in a shell tab.** Fledge starts its own shell tabs with a prompt hook, passed on
+  the command line (the user's profile files are never changed), that reports each finished
+  command through a private escape sequence. The server removes those sequences from the output,
+  so the user never sees them. Each command becomes a `command.run` with source `user`,
+  `provider: null`, `data.terminalId`, the exit code and the command's output (escape codes
+  removed, last 16 KB). A recognised test command also records a `test.run`, and a commit a
+  `git.commit`, both with `origin: "user"`. Supported: Windows PowerShell 5.1 and PowerShell 7 on
+  Windows, bash and zsh elsewhere. `TerminalInfo.commandCapture` says whether it works in a tab:
+  `pending` until the shell first reports in, `active` once it has, `unavailable` when the shell
+  could not be integrated (another shell, or no report within 20 seconds); then only file changes
+  and commits are seen there, as before. It is null for agent terminals, whose commands come from
+  the agent's own hooks. Poll `GET /api/sessions/:id/terminals` to see `pending` change.
 - `GET /api/sessions/:id/terminals` → `{ terminals: TerminalInfo[] }`.
 - `DELETE /api/sessions/:id/terminals/:terminalId` → `TerminalInfo`; kills the process.
   Exited terminals stay listed with `status: "exited"`.
@@ -269,12 +297,27 @@ cut at 16 KB before hashing. The events table rejects UPDATE and DELETE.
 | `tool.result` | `{ itemId, tool, status, durationMs, output, approval? }` |
 | `file.edit` | `{ itemId, path, additions, deletions, diff, actor: "agent" \| "human" }` |
 | `command.run` | `{ itemId, command, exitCode, failed, durationMs, output }` |
-| `test.run` | `{ itemId, command, passed, failed, ok, runner, origin: "agent" \| "app" \| "mcp" }` |
-| `git.commit` | `{ sha, message, filesChanged, origin: "agent" \| "detected" }` |
+| `test.run` | `{ itemId, command, passed, failed, ok, runner, origin: "agent" \| "app" \| "mcp" \| "user" }` |
+| `git.commit` | `{ sha, message, filesChanged, origin: "agent" \| "detected" \| "user" }` |
 
 For a timeline: `tool.call` with `kind: "approval"` is a permission prompt; `tool.call` with a
 `tool` starting `launch:` is the user opening a terminal; `tool.result.approval.latencyMs` is how
 long the user took to approve. Events with the same `itemId` belong to one tool use.
+
+**Paths.** Before an event is hashed, every text in its `data` has the absolute workspace path
+replaced by `<workspace>` (either slash style, any case of the drive letter, also inside JSON
+text) and the home folder by `~`, so the log does not carry the OS user name. A text that is
+exactly a path inside the workspace (a tool's `file_path`, say) becomes workspace-relative with
+forward slashes, like `file.edit.path`. `session.start.data.workspaceRoot` is `<workspace>`; the
+absolute path stays only in the session record, which the server needs to run git, tests and
+terminals, and is never exported. Sessions recorded before this change keep their absolute paths.
+
+**Secret files.** Fledge never keeps the content of files whose names mark them as secrets
+(`.env`, `.env.*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*`, `*.keystore`,
+`credentials*`, `secrets.*`). A change to one is still recorded as a `file.edit` with line counts,
+but `diff` is null, also for agent edits. Every other diff passes the same secret redaction as all
+event text. When a session ends, Fledge drops its stored copies of workspace files; only hashes
+remain.
 
 **Terminal attribution.** Events recorded from a Claude terminal's hooks, and every `launch:`
 `tool.call`, carry `data.terminalId`: the `TerminalInfo.id` of the terminal that produced them, so

@@ -131,4 +131,23 @@ describe("groupTurns", () => {
   it("returns nothing for an empty log", () => {
     expect(groupTurns([], [])).toEqual([]);
   });
+  it("credits commands, test runs and commits typed in a shell tab to the candidate", () => {
+    const shell = { source: "user" as const, provider: null };
+    const events = [
+      event("prompt.submitted", { text: "Fix it", intent: "prompt" }, { source: "user" }),
+      event("command.run", { command: "npm test", exitCode: 1, failed: true, terminalId: "sh-1" }, shell),
+      event("test.run", { command: "npm test", runner: "node", passed: 3, failed: 1, ok: false, origin: "user", terminalId: "sh-1" }, shell),
+      event("git.commit", { sha: "abc1234def", message: "Fix totals", filesChanged: 1, origin: "user", terminalId: "sh-1" }, shell),
+      event("git.commit", { sha: "9999999aaa", message: "Seen later", filesChanged: 1, origin: "detected" }, { source: "recorder", provider: null }),
+    ];
+    const lines = groupTurns(events, [])[0]!.lines;
+    expect(lines.map((line) => [line.kind, line.byHand])).toEqual([
+      ["run", true],
+      ["test", true],
+      ["commit", true],
+      ["commit", false],
+    ]);
+    expect(events.slice(1, 4).map((e) => feedRow(e)?.actorLabel)).toEqual(["You", "You", "You"]);
+    expect(feedRow(events[4]!)?.actorLabel).toBe("Fledge");
+  });
 });

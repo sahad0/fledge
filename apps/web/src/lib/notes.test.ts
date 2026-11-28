@@ -2,7 +2,7 @@ import type { CandidateNote } from "@fledge/core";
 import { describe, expect, it } from "vitest";
 
 import { cleanNoteText, placeNotes } from "./notes.ts";
-import { evidenceOf, verificationLines } from "./report.ts";
+import { evidenceOf, firstUnverifiedTurn, verificationLines } from "./report.ts";
 import { cleanFolder, formatLimit, looksAbsolute, summaryOf, taskFacts, taskSummary } from "./workspace.ts";
 
 const note = (id: string, seq: number | null, createdAt = "2026-11-28T12:00:00Z"): CandidateNote => ({ id, sessionId: "s", seq, text: id, createdAt, updatedAt: createdAt });
@@ -38,6 +38,12 @@ describe("shared report helpers", () => {
     expect(lines[1]!.text).toContain("does not match");
     const versions = verificationLines({ chainOk: true, firstBrokenSeq: null, checked: 9, reportMatches: false }, { bundled: "0.2.0", current: "0.3.0" });
     expect(versions[0]!.text).toContain("version 0.2.0");
+  });
+  it("marks turns unverified from the one holding the altered event", () => {
+    expect(firstUnverifiedTurn([3, 10, 30], 12)).toBe(10);
+    expect(firstUnverifiedTurn([3, 10, 30], 30)).toBe(30);
+    expect(firstUnverifiedTurn([3, 10, 30], 0)).toBe(3);
+    expect(firstUnverifiedTurn([], 5)).toBeNull();
   });
   it("treats a report without an evidence field as sufficient", () => {
     expect(evidenceOf({})).toEqual({ sufficient: true, reasons: [] });

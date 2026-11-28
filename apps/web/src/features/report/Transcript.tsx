@@ -31,12 +31,30 @@ function Moment({ moment }: { moment: KeyMoment }) {
   );
 }
 
-function TurnRow({ turn, startMs, notes, actions }: { turn: Turn; startMs: number; notes: ReadonlyArray<CandidateNote>; actions?: NoteActions }) {
+function TurnRow({
+  turn,
+  startMs,
+  notes,
+  actions,
+  unverified,
+}: {
+  turn: Turn;
+  startMs: number;
+  notes: ReadonlyArray<CandidateNote>;
+  actions?: NoteActions;
+  unverified: boolean;
+}) {
   return (
     <section className="keep-together grid grid-cols-[64px_minmax(0,1fr)_200px] gap-x-6 border-b border-rule py-4">
       <div className="font-mono text-[12.5px] leading-6 text-ink-2">
         {formatClock((Date.parse(turn.ts) - startMs) / 1000)}
         <span className="block font-sans text-[12px] leading-4 text-ink-3">{turn.number === 0 ? "Start" : `Turn ${turn.number}`}</span>
+        {unverified && (
+          <span className="mt-1 flex items-center gap-1 font-sans text-[12px] leading-4 font-semibold text-concern">
+            <i aria-hidden="true" className="size-1.5 shrink-0 bg-concern" />
+            unverified
+          </span>
+        )}
       </div>
       <div>
         {turn.prompt === null ? (
@@ -82,11 +100,14 @@ export function Transcript({
   startMs,
   notes,
   actions,
+  unverifiedFrom = null,
 }: {
   turns: ReadonlyArray<Turn>;
   startMs: number;
   notes: PlacedNotes["byTurn"];
   actions?: NoteActions;
+  /** First seq of the first turn of an altered log that can no longer be trusted. */
+  unverifiedFrom?: number | null;
 }) {
   const [all, setAll] = useState(false);
   // A printed report should hold every turn, not only the first screenful.
@@ -101,7 +122,11 @@ export function Transcript({
   return (
     <>
       {shown.map((turn) => (
-        <TurnRow key={turn.firstSeq} turn={turn} startMs={startMs} notes={notes.get(turn.firstSeq) ?? NO_NOTES} actions={actions} />
+        <TurnRow key={turn.firstSeq} turn={turn} startMs={startMs} 
+          notes={notes.get(turn.firstSeq) ?? NO_NOTES}
+          actions={actions}
+          unverified={unverifiedFrom !== null && turn.firstSeq >= unverifiedFrom}
+        />
       ))}
       {!all && turns.length > FIRST && (
         <p className="no-print mt-4 mb-0">

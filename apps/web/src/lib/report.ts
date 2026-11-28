@@ -81,6 +81,15 @@ export function bundleFileName(title: string, startedAt: string): string {
   return `fledge-${slug || "session"}-${day}.fledge.json`;
 }
 
+/**
+ * The first seq of the first turn that can no longer be trusted: the turn holding the altered
+ * event (or the first turn, when the break comes before any). Every turn from it on is unverified.
+ */
+export function firstUnverifiedTurn(turnStarts: ReadonlyArray<number>, brokenSeq: number): number | null {
+  if (turnStarts.length === 0) return null;
+  return turnStarts.findLast((start) => start <= brokenSeq) ?? turnStarts[0]!;
+}
+
 export interface VerificationLine {
   readonly tone: "ok" | "warning";
   readonly text: string;

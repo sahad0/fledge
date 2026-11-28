@@ -7,6 +7,8 @@ export interface SessionSummary {
   readonly title: string;
   /** Absolute path of the workspace folder (a git work tree). */
   readonly workspaceRoot: string;
+  /** The workspace folder's name, for display; in an exported bundle `workspaceRoot` is this too. */
+  readonly workspaceName: string;
   /** Agent the session was opened for, if the creator named one; terminals may use others. */
   readonly provider: string | null;
   readonly model: string | null;

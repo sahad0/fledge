@@ -10,11 +10,14 @@ import {
   CreateNoteRequest,
   CreateSessionRequest,
   CreateTerminalRequest,
+  DeleteAllRequest,
   InspectWorkspaceRequest,
   UpdateNoteRequest,
   WriteFileRequest,
   type ApiErrorBody,
   type ChainVerification,
+  type DeleteAllResponse,
+  type DeleteSessionResponse,
   type HealthResponse,
   type McpInfoResponse,
 } from "@fledge/core";
@@ -231,7 +234,10 @@ export function createRequestHandler(options: {
   const { store, recorder, terminals } = service;
 
   const sessionRoutes: Route[] = [
-    route("GET", "/api/tools", async ({ res }) => sendJson(res, 200, { tools: await detectTools() })),
+    route("GET", "/api/tools", async ({ res, query }) => {
+      const refresh = query.get("refresh");
+      sendJson(res, 200, { tools: await detectTools(refresh === "1" || refresh === "true") });
+    }),
     route("GET", "/api/mcp", async ({ res }) => {
       const body: McpInfoResponse = { url: `${service.origin}/mcp`, token: secrets.mcpToken, tools: MCP_TOOL_NAMES };
       sendJson(res, 200, body);
@@ -245,6 +251,16 @@ export function createRequestHandler(options: {
     }),
     route("GET", "/api/sessions/:id", async ({ res, params }) => {
       sendJson(res, 200, store.requireSession(params.id!));
+    }),
+    route("DELETE", "/api/sessions/:id", async ({ res, params }) => {
+      await service.deleteSession(params.id!);
+      const body: DeleteSessionResponse = { sessionId: params.id!, deleted: true };
+      sendJson(res, 200, body);
+    }),
+    route("DELETE", "/api/sessions", async ({ req, res }) => {
+      validate(DeleteAllRequest, await readBody(req, API_BODY_LIMIT));
+      const body: DeleteAllResponse = { deletedSessions: await service.deleteAll() };
+      sendJson(res, 200, body);
     }),
     route("POST", "/api/sessions/:id/end", async ({ res, params }) => {
       sendJson(res, 200, await service.endSession(params.id!));

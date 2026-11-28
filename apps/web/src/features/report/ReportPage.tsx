@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { CandidateNote, FledgeEvent } from "@fledge/core";
-import { useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 
 import type { FledgeClient } from "../../api/client.ts";
 import { useClient } from "../../api/context.tsx";
@@ -8,6 +8,7 @@ import { errorMessage } from "../../api/errors.ts";
 import { InlineError, LoadingState } from "../../components/ui/States.tsx";
 import { useAsync } from "../../hooks/useAsync.ts";
 import { bundleFileName, downloadJson } from "../../lib/report.ts";
+import { DeleteSessionDialog } from "../home/DeleteSessionDialog.tsx";
 import type { NoteActions } from "./Notes.tsx";
 import { ReportBar } from "./ReportBar.tsx";
 import { ReportSheet } from "./ReportSheet.tsx";
@@ -33,6 +34,8 @@ export default function ReportPage() {
   const events = useAsync(() => loadAllEvents(client, id), [client, id]);
   // Notes arrive with the report; edits replace the list locally instead of re-scoring the session.
   const [edited, setEdited] = useState<{ forId: string; notes: ReadonlyArray<CandidateNote> } | null>(null);
+  const navigate = useNavigate();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<unknown>(null);
   const data = report.state.data;
@@ -70,7 +73,8 @@ export default function ReportPage() {
 
   return (
     <>
-      <ReportBar session={data?.session ?? null} onExport={() => void exportBundle()} exporting={exporting} />
+      <ReportBar session={data?.session ?? null} onExport={() => void exportBundle()} exporting={exporting} onDelete={() => setConfirmDelete(true)} />
+      <DeleteSessionDialog session={confirmDelete ? (data?.session ?? null) : null} onClose={() => setConfirmDelete(false)} onDeleted={() => navigate("/")} />
       <main className="print-flat min-h-0 flex-1 overflow-y-auto px-4 pt-6 pb-16">
         {exportError !== null && (
           <InlineError className="no-print mx-auto mb-4 max-w-[880px]">Could not export the report. {errorMessage(exportError)}</InlineError>

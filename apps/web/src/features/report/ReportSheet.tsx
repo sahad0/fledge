@@ -6,9 +6,9 @@ import { LoadingState } from "../../components/ui/States.tsx";
 import type { AsyncState } from "../../hooks/useAsync.ts";
 import { agentLabel } from "../../lib/agents.ts";
 import { cx } from "../../lib/cx.ts";
-import { baseName, formatDate, formatDuration, msBetween, plural } from "../../lib/format.ts";
+import { formatDate, formatDuration, msBetween, plural, workspaceLabel } from "../../lib/format.ts";
 import { placeNotes } from "../../lib/notes.ts";
-import { BAND_LABELS, evidenceOf, formatMetricValue, headline, measuredSkills } from "../../lib/report.ts";
+import { BAND_LABELS, evidenceOf, firstUnverifiedTurn, formatMetricValue, headline, measuredSkills } from "../../lib/report.ts";
 import { groupTurns } from "../../lib/turns.ts";
 import { NoteList, type NoteActions } from "./Notes.tsx";
 import { Transcript } from "./Transcript.tsx";
@@ -38,7 +38,7 @@ function Meta({ report, chain, eventCount }: { report: Report; chain: ChainResul
     <div className="font-mono text-[12px] leading-5 text-ink-2">
       <p className="m-0">
         <span className={item}>{session.taskTitle ?? session.title}</span>
-        <span className={item}>{baseName(session.workspaceRoot)}</span>
+        <span className={item}>{workspaceLabel(session)}</span>
         <span className={item}>{formatDate(session.createdAt)}</span>
         {durationMs !== null && <span className={item}>{formatDuration(durationMs)}</span>}
       </p>
@@ -114,7 +114,7 @@ function Skills({ skills }: { skills: ReadonlyArray<SkillScore> }) {
 
 function Measurements({ metrics }: { metrics: ReadonlyArray<Metric> }) {
   return (
-    <dl className="m-0 grid grid-flow-col grid-cols-2 gap-x-12" style={{ gridTemplateRows: `repeat(${Math.ceil(metrics.length / 2)}, auto)` }}>
+    <dl className="keep-together m-0 grid grid-flow-col grid-cols-2 gap-x-12" style={{ gridTemplateRows: `repeat(${Math.ceil(metrics.length / 2)}, auto)` }}>
       {metrics.map((metric) => (
         <div key={metric.key} className="keep-together flex items-baseline justify-between gap-4 border-b border-rule py-2" title={metric.detail || undefined}>
           <dt className="font-sans text-[14px] leading-[22px] text-ink-2">{metric.label}</dt>
@@ -184,20 +184,34 @@ export function ReportSheet({
   chain: ChainResult;
   banner?: ReactNode;
 }) {
-  const sufficient = evidenceOf(report).sufficient;
+  // An altered log cannot back a score: withhold the verdict and skills, keep the record visible.
+  const alteredAt = chain.firstBrokenSeq;
+  const altered = alteredAt !== null;
+  const sufficient = evidenceOf(report).sufficient && !altered;
   const eventList = events.status === "success" ? events.data : null;
   const turns = useMemo(() => (eventList === null ? [] : groupTurns(eventList, report.keyMoments)), [eventList, report.keyMoments]);
-  const placed = useMemo(() => placeNotes(notes, turns.map((turn) => turn.firstSeq)), [notes, turns]);
+  const turnStarts = useMemo(() => turns.map((turn) => turn.firstSeq), [turns]);
+  const placed = useMemo(() => placeNotes(notes, turnStarts), [notes, turnStarts]);
   // Until the events arrive no turn exists, so every note would look general; hold them back.
   const general = eventList === null ? [] : placed.general;
+  const unverifiedFrom = altered ? firstUnverifiedTurn(turnStarts, alteredAt) : null;
 
   return (
     <>
       <title>{`${report.session.taskTitle ?? report.session.title} report · Fledge`}</title>
       {banner}
       <Meta report={report} chain={chain} eventCount={eventList?.length ?? 0} />
-      <h1 className="mt-5 mb-0 max-w-[680px] font-serif text-[32px] leading-10 font-medium tracking-[-0.01em]">{headline(report)}</h1>
-      <Verdict report={report} />
+      <h1 className="mt-5 mb-0 max-w-[680px] font-serif text-[32px] leading-10 font-medium tracking-[-0.01em]">
+        {altered ? `No score: the log was altered at event ${alteredAt}.` : headline(report)}
+      </h1>
+      {altered ? (
+        <p className="mt-4 mb-0 max-w-[680px] text-ink-2">
+          The score, band, finding and skills are withheld because the record cannot be trusted from event {alteredAt} on. The transcript and
+          measurements below are shown for reference only.
+        </p>
+      ) : (
+        <Verdict report={report} />
+      )}
 
       {sufficient && (
         <Section title="Skills" first>
@@ -210,7 +224,11 @@ export function ReportSheet({
           eventList.length === 0 || turns.length === 0 ? (
             <p className="mt-4 mb-0 font-serif text-[15px] leading-6 text-ink-2">Nothing was recorded after the session started.</p>
           ) : (
-            <Transcript turns={turns} startMs={Date.parse(eventList[0]?.ts ?? "")} notes={placed.byTurn} actions={noteActions} />
+            <Transcript turns={turns} startMs={Date.parse(eventList[0]?.ts ?? "")} 
+              notes={placed.byTurn}
+              actions={noteActions}
+              unverifiedFrom={unverifiedFrom}
+            />
           )
         ) : events.status === "error" ? (
           <div role="alert" className="mt-4">
@@ -233,6 +251,11 @@ export function ReportSheet({
       )}
 
       <Section title="Measurements">
+        {altered && (
+          <p className="mt-3 mb-0 font-serif text-[14px] leading-[21px] text-ink-2 italic">
+            Counted from a log altered at event {alteredAt}; unverified.
+          </p>
+        )}
         <Measurements metrics={report.metrics} />
       </Section>
 

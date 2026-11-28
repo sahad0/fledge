@@ -6,6 +6,8 @@ import { REFUND_WORKSPACE } from "./sampleFiles.ts";
 /** The Claude Code terminal mock mode opens in the refund session; its events carry this id. */
 export const REFUND_CLAUDE_TERMINAL = "3f1e7c2a-claude";
 const term = { terminalId: REFUND_CLAUDE_TERMINAL };
+/** The shell tab the candidate ran tests and a commit in; it has since closed. */
+const REFUND_SHELL_TERMINAL = "51c0aa7e-shell";
 
 /** The recording session's history so far: about 37 events over the last 22 minutes. */
 export function refundScenario(sessionId: string, startMs: number): LogBuilder {
@@ -76,8 +78,12 @@ export function refundScenario(sessionId: string, startMs: number): LogBuilder {
 
   t = 1180;
   edit("tests/test_refunds.py", after["tests/test_refunds.py"].split("\n\ndef test_partial")[0] + "\n", after["tests/test_refunds.py"], "human");
-  log.push("command.run", "user", null, { itemId: null, command: "pytest -q", exitCode: 0, failed: false, durationMs: 840, output: "4 passed in 0.42s" }, at(20));
-  log.push("test.run", "system", null, { itemId: null, command: "pytest -q", passed: 4, failed: 0, ok: true, runner: "pytest", origin: "app" }, at(1));
+  // Typed by the candidate in a shell tab, recorded the way the server records shell commands.
+  const shell = { terminalId: REFUND_SHELL_TERMINAL };
+  log.push("command.run", "user", null, { itemId: null, command: "pytest -q", exitCode: 0, failed: false, durationMs: 840, output: "4 passed in 0.42s", ...shell }, at(20));
+  log.push("test.run", "user", null, { itemId: null, command: "pytest -q", passed: 4, failed: 0, ok: true, runner: "pytest", origin: "user", ...shell }, at(1));
+  log.push("command.run", "user", null, { itemId: null, command: 'git commit -am "Partial refunds"', exitCode: 0, failed: false, durationMs: 210, output: "[feature/refunds 2c9e41d] Partial refunds", ...shell }, at(30));
+  log.push("git.commit", "user", null, { sha: "2c9e41d7f0", message: "Partial refunds", filesChanged: 3, origin: "user", ...shell }, at(1));
 
   prompt("Now only the payment's owner may refund. Look at api/auth.py first, then run the refund tests.", 1290);
   read("api/auth.py");

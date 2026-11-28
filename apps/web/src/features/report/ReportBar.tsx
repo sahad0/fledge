@@ -3,8 +3,9 @@ import { ChevronLeft } from "lucide-react";
 import { Link } from "react-router";
 
 import { Button } from "../../components/ui/Button.tsx";
+import { Tooltip } from "../../components/ui/Tooltip.tsx";
 import { TopBar } from "../../components/ui/TopBar.tsx";
-import { baseName } from "../../lib/format.ts";
+import { workspaceLabel } from "../../lib/format.ts";
 
 /**
  * The report's top bar. A report from this machine offers Print and Export; one opened from a
@@ -15,12 +16,15 @@ export function ReportBar({
   fileName,
   onExport,
   exporting = false,
+  onDelete,
 }: {
   session: SessionSummary | null;
   /** Set when the report was opened from a shared file. */
   fileName?: string;
   onExport?: () => void;
   exporting?: boolean;
+  /** Offered for a session on this machine; only an ended one can be deleted. */
+  onDelete?: () => void;
 }) {
   return (
     <TopBar
@@ -43,7 +47,7 @@ export function ReportBar({
             <>
               <span aria-hidden="true" className="h-4 w-px bg-line" />
               <span className="truncate font-medium">{session.taskTitle ?? session.title}</span>
-              {fileName === undefined && <span className="truncate font-mono text-[12px] text-fg-3">{baseName(session.workspaceRoot)}</span>}
+              {fileName === undefined && <span className="truncate font-mono text-[12px] text-fg-3">{workspaceLabel(session)}</span>}
               {fileName === undefined && session.status === "recording" && (
                 <Link to={`/sessions/${encodeURIComponent(session.id)}`} className="text-fg-2 underline hover:text-fg">
                   Still recording, back to the workspace
@@ -54,6 +58,21 @@ export function ReportBar({
         </>
       }
     >
+      {onDelete &&
+        session &&
+        (session.status === "ended" ? (
+          <Button variant="ghost" onClick={onDelete}>
+            Delete
+          </Button>
+        ) : (
+          <Tooltip content="Finish this session before deleting it." align="end">
+            {(describedBy) => (
+              <Button variant="ghost" aria-disabled="true" {...describedBy}>
+                Delete
+              </Button>
+            )}
+          </Tooltip>
+        ))}
       <Button onClick={() => window.print()} disabled={session === null}>
         Print
       </Button>

@@ -63,3 +63,8 @@ const shutdown = () => {
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 process.on("SIGHUP", shutdown);
+// Windows cannot send Ctrl+C to another process's console: a parent holding an IPC channel (a
+// wrapper, or the shutdown test) asks for the same shutdown with a message.
+process.on("message", (message) => {
+  if (message === "shutdown") shutdown();
+});

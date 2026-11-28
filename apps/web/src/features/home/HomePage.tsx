@@ -1,18 +1,22 @@
 import { useState } from "react";
+import type { SessionSummary } from "@fledge/core";
 
 import { useClient } from "../../api/context.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/States.tsx";
 import { TopBar } from "../../components/ui/TopBar.tsx";
 import { useAsync } from "../../hooks/useAsync.ts";
+import { DeleteSessionDialog } from "./DeleteSessionDialog.tsx";
 import { NewSession } from "./NewSession.tsx";
 import { OpenSharedReport } from "./OpenSharedReport.tsx";
 import { PracticeTasks } from "./PracticeTasks.tsx";
 import { SessionTable } from "./SessionTable.tsx";
+import { YourData } from "./YourData.tsx";
 
 export function HomePage() {
   const client = useClient();
   const { state, reload } = useAsync(() => client.listSessions(50), [client]);
   const [provider, setProvider] = useState<string | null>("claude");
+  const [deleting, setDeleting] = useState<SessionSummary | null>(null);
 
   return (
     <>
@@ -38,9 +42,18 @@ export function HomePage() {
                   Start one above with a folder inside a git repository, or pick a practice task.
                 </EmptyState>
               ) : (
-                <SessionTable sessions={state.data.sessions} />
+                <SessionTable sessions={state.data.sessions} onDelete={setDeleting} />
               ))}
           </section>
+          <YourData sessionCount={state.status === "success" ? state.data.sessions.length : null} onDeleted={() => reload({ quiet: true })} />
+          <DeleteSessionDialog
+            session={deleting}
+            onClose={() => setDeleting(null)}
+            onDeleted={() => {
+              setDeleting(null);
+              reload({ quiet: true });
+            }}
+          />
         </div>
       </main>
     </>

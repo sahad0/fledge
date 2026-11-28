@@ -5,6 +5,8 @@ import type {
   CreateNoteRequest,
   CreateSessionRequest,
   CreateTerminalRequest,
+  DeleteAllResponse,
+  DeleteSessionResponse,
   EventPage,
   FileContentResponse,
   FileTreeResponse,
@@ -56,7 +58,13 @@ export interface FledgeClient {
   /** Sends a bundle file's parsed JSON for the server to re-verify and re-score. Stores nothing. */
   inspectBundle(bundle: unknown): Promise<InspectBundleResponse>;
 
-  getTools(): Promise<ToolsResponse>;
+  /** DELETE /api/sessions/:id; ended sessions only (409 `session_recording` otherwise). */
+  deleteSession(id: string): Promise<DeleteSessionResponse>;
+  /** DELETE /api/sessions with the contract's confirmation text; removes every session. */
+  deleteAllSessions(): Promise<DeleteAllResponse>;
+
+  /** With `refresh`, the server looks for the tools again instead of answering from its cache. */
+  getTools(options?: { refresh?: boolean }): Promise<ToolsResponse>;
   getFileTree(id: string): Promise<FileTreeResponse>;
   readFile(id: string, path: string): Promise<FileContentResponse>;
   writeFile(id: string, request: WriteFileRequest): Promise<WriteFileResponse>;

@@ -26,6 +26,7 @@ const FRIENDLY: Partial<Record<ApiErrorCode | "network", string>> = {
   binary_file: "That file is binary and cannot be edited here.",
   tool_not_installed: "That tool is not installed on this computer.",
   terminal_not_found: "That terminal has already closed.",
+  session_recording: "This session is still recording. Finish it before deleting it.",
   task_not_found: "That practice task is no longer in the library.",
   note_not_found: "That note was already deleted.",
   invalid_bundle: "That file is not a Fledge report file, or it is damaged.",

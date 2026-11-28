@@ -1,7 +1,7 @@
 import type { ApiErrorBody, ApiErrorCode } from "@fledge/core";
 
 import type { FledgeClient } from "./client.ts";
-import { wsProtocols } from "./contract.ts";
+import { DELETE_ALL_CONFIRMATION, wsProtocols } from "./contract.ts";
 import { ApiError } from "./errors.ts";
 import { browserSocket } from "./socket.ts";
 
@@ -68,7 +68,9 @@ export function createHttpClient(token: string, onUnauthorized: () => void): Fle
     deleteNote: (id, noteId) => request("DELETE", `${session(id)}/notes/${enc(noteId)}`),
     getBundle: (id) => request("GET", `${session(id)}/bundle`),
     inspectBundle: (bundle) => request("POST", "/api/bundles/inspect", bundle),
-    getTools: () => request("GET", "/api/tools"),
+    deleteSession: (id) => request("DELETE", session(id)),
+    deleteAllSessions: () => request("DELETE", "/api/sessions", { confirm: DELETE_ALL_CONFIRMATION }),
+    getTools: (options) => request("GET", options?.refresh ? "/api/tools?refresh=1" : "/api/tools"),
     getFileTree: (id) => request("GET", `${session(id)}/files/tree`),
     readFile: (id, path) => request("GET", `${session(id)}/files/content?path=${enc(path)}`),
     writeFile: (id, body) => request("PUT", `${session(id)}/files/content`, body),

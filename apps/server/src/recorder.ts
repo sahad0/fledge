@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import {
   diffTexts,
   eventInput,
+  isSecretPath,
   type ChangeActor,
   type ChangesResponse,
   type DiffResult,
@@ -15,13 +16,32 @@ import { ApprovalTracker, ClaudeHookPayload, planClaudeHook } from "./claude.ts"
 import { sessionEnded } from "./errors.ts";
 import { commitInfo, commitsSince, headSha } from "./git.ts";
 import type { Snapshot, SnapshotEntry, Store } from "./store.ts";
-import { decodeText, readEntry, resolveInside, scanWorkspace, writeWorkspaceFile } from "./workspace.ts";
+import {
+  decodeText,
+  readEntry,
+  resolveInside,
+  scanWorkspace,
+  secretLines,
+  secretText,
+  writeWorkspaceFile,
+} from "./workspace.ts";
 
 /** Text as an editor sees it, so CRLF or a BOM alone never reads as somebody's change. */
 const normalizeText = (text: string) => text.replace(/^﻿/, "").replace(/\r\n/g, "\n");
 
-/** Line diff between two snapshot entries; null fields for binary or oversized content. */
+/**
+ * Line diff between two snapshot entries; null fields for binary or oversized content. A secret
+ * file gets line counts from its line hashes and never a diff.
+ */
 function entryDiff(path: string, before: SnapshotEntry | null, after: SnapshotEntry | null): DiffResult {
+  if (isSecretPath(path)) {
+    const a = before === null ? null : secretText(before);
+    const b = after === null ? null : secretText(after);
+    if ((before !== null && a === null) || (after !== null && b === null)) {
+      return { diff: null, additions: null, deletions: null };
+    }
+    return { ...diffTexts(path, a, b), diff: null };
+  }
   const beforeText = before === null ? null : decodeText(before.content);
   const afterText = after === null ? null : decodeText(after.content);
   if ((before !== null && beforeText === null) || (after !== null && afterText === null)) {
@@ -92,6 +112,16 @@ export class Recorder {
         if (touch.via !== "edit" || touch.before === undefined) continue;
         const known = this.#store.getSnapshotEntry(sessionId, "last", touch.path);
         if (known !== null && known.content === null) continue;
+        if (isSecretPath(touch.path)) {
+          // Compare line hashes; the content is never kept, so the human edit gets counts only.
+          const knownLines = known === null ? null : secretText(known);
+          if (known !== null && knownLines === null) continue;
+          const beforeLines = touch.before === null ? null : secretLines(touch.before).split("\n").slice(1).join("\n");
+          if (knownLines === beforeLines) continue;
+          const counts = diffTexts(touch.path, knownLines, beforeLines);
+          before.push(this.#humanEdit(sessionId, touch.path, { ...counts, diff: null }, null));
+          continue;
+        }
         const knownText = known === null ? null : decodeText(known.content);
         if (known !== null && knownText === null) continue;
         const same =
@@ -261,10 +291,26 @@ export class Recorder {
   }
 
   /** Runs the final ground-truth pass, then closes the session. */
+  /** Appends a shell tab's command events, in turn with other work; nothing once the session ended. */
+  recordCommand(sessionId: string, inputs: ReadonlyArray<EventInput>, claimKeys: ReadonlyArray<string>): Promise<FledgeEvent[]> {
+    return this.#serial(sessionId, async () => {
+      const session = this.#store.getSession(sessionId);
+      if (session === null || session.status === "ended") return [];
+      return this.#store.append(sessionId, inputs, claimKeys);
+    });
+  }
+
+  /** Runs the final ground-truth pass, closes the session and drops its copies of workspace files. */
   async endSession(sessionId: string, reason: string) {
     await this.reconcile(sessionId);
     this.#approvals.forget(sessionId);
-    return this.#serial(sessionId, async () => this.#store.endSession(sessionId, reason));
+    return this.#serial(sessionId, async () => {
+      const ended = this.#store.endSession(sessionId, reason);
+      // Nothing diffs against them once the log is closed; the hashes stay for `changes`.
+      this.#store.dropSnapshotContent(sessionId);
+      this.#shellTouched.delete(sessionId);
+      return ended;
+    });
   }
 
   /** The workspace now versus the session start, with who the log says changed each file. */

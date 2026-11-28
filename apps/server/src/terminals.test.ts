@@ -27,6 +27,8 @@ describe("terminals", () => {
     const { json } = await t.api("GET", "/api/tools");
     const kinds = json.tools.map((tool: any) => tool.kind);
     expect(kinds).toEqual(["claude", "codex", "gemini", "shell"]);
+    const refreshed = await t.api("GET", "/api/tools?refresh=1");
+    expect(refreshed.json.tools.map((tool: any) => tool.kind)).toEqual(kinds);
     expect(json.tools.find((tool: any) => tool.kind === "shell").installed).toBe(true);
     for (const tool of json.tools) {
       expect(typeof tool.installed).toBe("boolean");

@@ -114,7 +114,7 @@ export async function startServer(config: ServerConfig, options: StartOptions = 
       return `${origin}/launch/${code}`;
     },
     async close() {
-      terminals.killAll();
+      await terminals.closeAll();
       sockets.close();
       await mcp.close();
       server.closeAllConnections();

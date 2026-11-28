@@ -1,8 +1,11 @@
 import { EventEmitter } from "node:events";
+import { homedir } from "node:os";
+import { basename } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
 import {
   sanitizeData,
+  scrubPaths,
   upgradeTask,
   type CandidateNote,
   type EventData,
@@ -112,6 +115,7 @@ function toDetail(row: SessionRow): SessionDetail {
     id: row.id,
     title: row.title,
     workspaceRoot: row.workspace_root,
+    workspaceName: basename(row.workspace_root),
     provider: row.provider,
     model: row.model,
     createdAt: row.created_at,
@@ -155,11 +159,39 @@ function toEvent(row: EventRow): FledgeEvent {
  */
 export class Store extends EventEmitter<{ event: [FledgeEvent] }> {
   readonly #db: DatabaseSync;
+  readonly #home: string | null;
 
-  constructor(db: DatabaseSync) {
+  constructor(db: DatabaseSync, home: string | null = homedir()) {
     super();
     this.setMaxListeners(0);
     this.#db = db;
+    this.#home = home;
+  }
+
+  /**
+   * Deletes sessions and everything stored with them in one transaction. Events can be deleted only
+   * here: the trigger allows it while the session is listed in deleting_sessions.
+   */
+  deleteSessions(ids: ReadonlyArray<string>): void {
+    transaction(this.#db, () => {
+      for (const id of ids) {
+        this.#db.prepare("INSERT INTO deleting_sessions (session) VALUES (?)").run(id);
+        for (const table of ["events", "recorded_items", "snapshots", "notes"]) {
+          this.#db.prepare(`DELETE FROM ${table} WHERE session = ?`).run(id);
+        }
+        this.#db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
+        this.#db.prepare("DELETE FROM deleting_sessions WHERE session = ?").run(id);
+      }
+    });
+  }
+
+  allSessionIds(): string[] {
+    return (this.#db.prepare("SELECT id FROM sessions").all() as Array<{ id: string }>).map((row) => row.id);
+  }
+
+  /** Keeps the hashes of a session's workspace snapshots and drops the file copies. */
+  dropSnapshotContent(sessionId: string): void {
+    this.#db.prepare("UPDATE snapshots SET content = NULL WHERE session = ?").run(sessionId);
   }
 
   close(): void {
@@ -240,6 +272,9 @@ export class Store extends EventEmitter<{ event: [FledgeEvent] }> {
 
   // Callers hold a transaction: seq allocation and the chain link must see the same last row.
   #appendInTransaction(input: EventInput): FledgeEvent {
+    const root = this.#db.prepare("SELECT workspace_root FROM sessions WHERE id = ?").get(input.session) as
+      | { workspace_root: string }
+      | undefined;
     const last = this.#db
       .prepare("SELECT seq, hash FROM events WHERE session = ? ORDER BY seq DESC LIMIT 1")
       .get(input.session) as { seq: number; hash: string } | undefined;
@@ -251,8 +286,9 @@ export class Store extends EventEmitter<{ event: [FledgeEvent] }> {
       source: input.source,
       type: input.type,
       provider: input.provider,
-      // Hygiene runs before hashing, so the hash covers exactly what is stored.
-      data: sanitizeData(input.data),
+      // Hygiene runs before hashing, so the hash covers exactly what is stored: absolute paths
+      // (which name the OS user) become <workspace> and ~, then secrets are redacted.
+      data: sanitizeData(root === undefined ? input.data : scrubPaths(input.data, root.workspace_root, this.#home)),
       prev: last?.hash ?? null,
     };
     const event: FledgeEvent = { ...unhashed, hash: hashEvent(unhashed) };

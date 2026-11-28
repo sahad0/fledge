@@ -1,11 +1,12 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
 import {
   BUNDLE_FORMAT,
   BUNDLE_FORMAT_VERSION,
+  detectGitCommit,
   detectTestRun,
   eventInput,
   normalizeTask,
@@ -20,6 +21,7 @@ import {
   type UpdateNoteRequest,
   type WorkspaceProblem,
   type CreateTerminalRequest,
+  type EventInput,
   type FileContentResponse,
   type FileTreeResponse,
   type Json,
@@ -38,6 +40,7 @@ import { currentBranch, headSha, isInsideWorkTree, listWorkspaceFiles } from "./
 import { Recorder } from "./recorder.ts";
 import type { Store } from "./store.ts";
 import type { TerminalManager } from "./terminals.ts";
+import { integrateShell, type FinishedCommand, type IntegratedShell } from "./shellIntegration.ts";
 import { runTestCommand } from "./testRunner.ts";
 import { defaultShell, findExecutable, launchCommand, TOOL_SPECS } from "./tools.ts";
 import { buildTree, decodeText, MAX_FILE_BYTES, resolveInside } from "./workspace.ts";
@@ -158,9 +161,34 @@ export class FledgeService {
     return buildReport(session, this.store.allEvents(id), this.store.listNotes(id));
   }
 
+  /**
+   * Deletes an ended session and everything Fledge stored for it. The workspace is the user's and
+   * is never touched.
+   */
+  async deleteSession(id: string): Promise<void> {
+    const session = this.store.requireSession(id);
+    if (session.status === "recording") {
+      throw new ApiError(409, "session_recording", `Session ${id} is still recording; end it before deleting it.`);
+    }
+    this.terminals.forgetSession(id);
+    this.store.deleteSessions([id]);
+    await rm(join(this.#config.home, "sessions", id), { recursive: true, force: true, maxRetries: 3 });
+  }
+
+  /** Deletes every session, recording or not, and all session files. Practice folders stay. */
+  async deleteAll(): Promise<number> {
+    const ids = this.store.allSessionIds();
+    for (const id of ids) this.terminals.forgetSession(id);
+    this.store.deleteSessions(ids);
+    await rm(join(this.#config.home, "sessions"), { recursive: true, force: true, maxRetries: 3 });
+    return ids.length;
+  }
+
   /** One JSON document with everything an interviewer needs to open and verify the session. */
   bundle(id: string): ReportBundle {
-    const session = this.store.requireSession(id);
+    // The absolute path names the OS user and means nothing on the interviewer's machine.
+    const stored = this.store.requireSession(id);
+    const session: SessionDetail = { ...stored, workspaceRoot: stored.workspaceName };
     const events = this.store.allEvents(id);
     const notes = this.store.listNotes(id);
     return {
@@ -282,8 +310,10 @@ export class FledgeService {
     const terminalId = randomUUID();
     let file: string;
     let args: string[] | string;
+    let shell: IntegratedShell | null = null;
     if (spec.executable === null) {
-      ({ file, args } = defaultShell());
+      shell = await integrateShell(defaultShell(), join(this.#config.home, "sessions", sessionId, `shell-${terminalId}`));
+      ({ file, args } = shell);
     } else {
       const executable = findExecutable(spec.executable);
       if (executable === null) {
@@ -302,6 +332,15 @@ export class FledgeService {
       args,
       cols: request.cols ?? DEFAULT_COLS,
       rows: request.rows ?? DEFAULT_ROWS,
+      ...(shell === null
+        ? {}
+        : {
+            env: shell.env,
+            capture: {
+              nonce: shell.nonce,
+              onCommand: (terminal, command) => void this.#recordShellCommand(terminal, command),
+            },
+          }),
     });
     try {
       this.store.append(sessionId, [
@@ -324,6 +363,73 @@ export class FledgeService {
       throw error;
     }
     return info;
+  }
+
+  /** A command the candidate typed in a shell tab, and what the detectors make of it. */
+  async #recordShellCommand(terminal: TerminalInfo, command: FinishedCommand): Promise<void> {
+    const sessionId = terminal.sessionId;
+    const base = {
+      session: sessionId,
+      ts: new Date(command.finishedAt).toISOString(),
+      source: "user" as const,
+      provider: null,
+    };
+    const itemId = randomUUID();
+    const failed = command.exitCode !== 0;
+    const inputs: EventInput[] = [
+      eventInput("command.run", {
+        ...base,
+        data: {
+          itemId,
+          command: command.command,
+          exitCode: command.exitCode,
+          failed,
+          durationMs: Math.max(0, command.finishedAt - command.startedAt),
+          output: command.output,
+          terminalId: terminal.id,
+        },
+      }),
+    ];
+    const testRun = detectTestRun(command.command, command.output);
+    if (testRun !== null) {
+      inputs.push(
+        eventInput("test.run", {
+          ...base,
+          data: {
+            itemId,
+            command: command.command,
+            passed: testRun.passed,
+            failed: testRun.failed,
+            ok: testRun.failed !== null ? testRun.failed === 0 && !failed : !failed,
+            runner: testRun.runner,
+            origin: "user",
+            terminalId: terminal.id,
+          },
+        }),
+      );
+    }
+    const claimKeys: string[] = [];
+    const commit = failed ? null : detectGitCommit(command.command, command.output);
+    if (commit !== null && !this.store.hasCommit(sessionId, commit.sha)) {
+      claimKeys.push(this.store.commitKey(sessionId, commit.sha));
+      inputs.push(
+        eventInput("git.commit", {
+          ...base,
+          data: {
+            sha: commit.sha,
+            message: commit.message ?? "",
+            filesChanged: commit.filesChanged,
+            origin: "user",
+            terminalId: terminal.id,
+          },
+        }),
+      );
+    }
+    try {
+      await this.recorder.recordCommand(sessionId, inputs, claimKeys);
+    } catch (error) {
+      console.error(error);
+    }
   }
 
   async fileTree(sessionId: string): Promise<FileTreeResponse> {

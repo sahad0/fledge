@@ -72,13 +72,14 @@ function lineFor(event: FledgeEvent): TurnLine | null {
       const counts = testCounts(num(data.passed), num(data.failed));
       const ok = data.ok === true;
       const name = str(data.runner) ?? str(data.command) ?? "tests";
-      return { kind: "test", text: `${name}: ${counts || (ok ? "passed" : "failed")}`, byHand: data.origin === "app", failed: !ok };
+      // The app's Run tests button and a run typed in a shell tab are both the candidate's own.
+      return { kind: "test", text: `${name}: ${counts || (ok ? "passed" : "failed")}`, byHand: data.origin === "app" || event.source === "user", failed: !ok };
     }
     case "tool.call":
       if (data.kind !== "approval") return null;
       return { kind: "ask", text: truncate(`${str(data.tool) ?? "tool"} ${toolInputHint(data.input) ?? ""}`.trim(), 90), byHand: false, failed: false };
     case "git.commit":
-      return { kind: "commit", text: truncate(`${str(data.sha)?.slice(0, 7) ?? ""} ${str(data.message) ?? ""}`.trim(), 90), byHand: false, failed: false };
+      return { kind: "commit", text: truncate(`${str(data.sha)?.slice(0, 7) ?? ""} ${str(data.message) ?? ""}`.trim(), 90), byHand: event.source === "user", failed: false };
     default:
       return null;
   }

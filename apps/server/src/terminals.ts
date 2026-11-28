@@ -4,6 +4,7 @@ import type { TerminalInfo, TerminalKind, TerminalServerMessage } from "@fledge/
 import { spawn as spawnPty, type IPty } from "node-pty";
 
 import { childEnv } from "./config.ts";
+import { CommandTracker, type FinishedCommand } from "./shellIntegration.ts";
 
 const SCROLLBACK_CHARS = 256 * 1024;
 
@@ -12,6 +13,8 @@ interface Terminal {
   readonly pty: IPty;
   scrollback: string;
   readonly listeners: Set<(message: TerminalServerMessage) => void>;
+  /** Settles when node-pty reports the process gone. */
+  readonly exited: Promise<void>;
 }
 
 export interface StartTerminal {
@@ -26,7 +29,20 @@ export interface StartTerminal {
   readonly args: string[] | string;
   readonly cols: number;
   readonly rows: number;
+  /** Extra environment for the child (after the FLEDGE_* scrub). */
+  readonly env?: Record<string, string>;
+  /**
+   * Shell tabs only: the prompt-hook nonce to read command markers with (null when the shell could
+   * not be integrated), and where finished commands go.
+   */
+  readonly capture?: {
+    readonly nonce: string | null;
+    readonly onCommand: (terminal: TerminalInfo, command: FinishedCommand) => void;
+  };
 }
+
+/** How long a shell has to report its first prompt before its tab counts as not recorded. */
+export const CAPTURE_READY_MS = 20_000;
 
 /** Pseudo-terminals for agents and shells. They live in memory and die with the server. */
 export class TerminalManager {
@@ -39,7 +55,7 @@ export class TerminalManager {
       rows: options.rows,
       cwd: options.cwd,
       // Never the UI or MCP token: childEnv drops every FLEDGE_* variable.
-      env: childEnv({ TERM: "xterm-256color", COLORTERM: "truecolor" }),
+      env: childEnv({ TERM: "xterm-256color", COLORTERM: "truecolor", ...options.env }),
     });
     const terminal: Terminal = {
       info: {
@@ -53,17 +69,48 @@ export class TerminalManager {
         status: "running",
         exitCode: null,
         createdAt: new Date().toISOString(),
+        commandCapture:
+          options.capture === undefined ? null : options.capture.nonce === null ? "unavailable" : "pending",
       },
       pty,
       scrollback: "",
       listeners: new Set(),
+      exited: new Promise<void>((resolve) => pty.onExit(() => resolve())),
     };
     this.#terminals.set(terminal.info.id, terminal);
-    pty.onData((data) => {
+    const capture = options.capture;
+    const tracker = capture?.nonce == null ? null : new CommandTracker(capture.nonce);
+    const readyTimer =
+      tracker === null
+        ? null
+        : setTimeout(() => {
+            if (terminal.info.commandCapture === "pending") {
+              terminal.info = { ...terminal.info, commandCapture: "unavailable" };
+            }
+          }, CAPTURE_READY_MS);
+    readyTimer?.unref();
+    pty.onData((raw) => {
+      let data = raw;
+      if (tracker !== null) {
+        const { visible, commands } = tracker.feed(raw);
+        data = visible;
+        if (tracker.ready && terminal.info.commandCapture !== "active") {
+          terminal.info = { ...terminal.info, commandCapture: "active" };
+        }
+        for (const command of commands) {
+          try {
+            capture!.onCommand(terminal.info, command);
+          } catch (error) {
+            console.error(error);
+          }
+        }
+      }
+      if (data === "") return;
       terminal.scrollback = (terminal.scrollback + data).slice(-SCROLLBACK_CHARS);
       for (const listener of terminal.listeners) listener({ type: "output", data });
     });
     pty.onExit(({ exitCode, signal }) => {
+      if (readyTimer !== null) clearTimeout(readyTimer);
       terminal.info = { ...terminal.info, status: "exited", exitCode };
       for (const listener of terminal.listeners) listener({ type: "exit", exitCode, signal: signal ?? null });
     });
@@ -119,7 +166,37 @@ export class TerminalManager {
     for (const info of this.list(sessionId)) this.kill(info.id);
   }
 
+  /** Forgets a deleted session's terminals, killing any still running. */
+  forgetSession(sessionId: string): void {
+    for (const info of this.list(sessionId)) {
+      this.kill(info.id);
+      this.#terminals.delete(info.id);
+    }
+  }
+
   killAll(): void {
     for (const id of this.#terminals.keys()) this.kill(id);
+  }
+
+  /**
+   * Kills every terminal and waits until they are gone. On Windows node-pty closes a terminal
+   * asynchronously, so exiting right after `kill` can leave the shell running. A process still
+   * there after `timeoutMs` is ended by the PID node-pty started.
+   */
+  async closeAll(timeoutMs = 4_000): Promise<void> {
+    const running = [...this.#terminals.values()].filter((terminal) => terminal.info.status === "running");
+    for (const terminal of running) this.kill(terminal.info.id);
+    const settled = Promise.all(running.map((terminal) => terminal.exited));
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([settled, new Promise<void>((resolve) => (timer = setTimeout(resolve, timeoutMs)))]);
+    clearTimeout(timer);
+    for (const terminal of running) {
+      if (terminal.info.status !== "running") continue;
+      try {
+        process.kill(terminal.info.pid);
+      } catch {
+        // Already gone.
+      }
+    }
   }
 }

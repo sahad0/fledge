@@ -6,7 +6,7 @@ import { TopBar } from "../../components/ui/TopBar.tsx";
 import { useNow } from "../../hooks/useNow.ts";
 import type { SocketStatus } from "../../hooks/useReconnectingSocket.ts";
 import { cx } from "../../lib/cx.ts";
-import { baseName, formatClock, formatCountdown } from "../../lib/format.ts";
+import { formatClock, formatCountdown, workspaceLabel } from "../../lib/format.ts";
 
 /** Elapsed recording time and, with a limit, the time left. Re-renders once a second on its own. */
 function Clocks({ startedAt, limitMinutes, streamStatus }: { startedAt: string; limitMinutes: number | null; streamStatus: SocketStatus }) {
@@ -67,7 +67,7 @@ export function WorkspaceBar({
           <title>{`${title} · Fledge`}</title>
           <h1 className="m-0 truncate text-[13px] font-medium">{title}</h1>
           <span className="truncate font-mono text-[12px] text-fg-3" title={session.workspaceRoot}>
-            {baseName(session.workspaceRoot)}
+            {workspaceLabel(session)}
           </span>
         </>
       }
