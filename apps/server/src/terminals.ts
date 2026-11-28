@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { chmodSync, existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 
 import type { TerminalInfo, TerminalKind, TerminalServerMessage } from "@fledge/core";
 import { spawn as spawnPty, type IPty } from "node-pty";
@@ -40,6 +43,25 @@ export interface StartTerminal {
     readonly onCommand: (terminal: TerminalInfo, command: FinishedCommand) => void;
   };
 }
+
+/**
+ * On macOS node-pty starts every process through a small `spawn-helper` program. Some installs
+ * unpack it without its execute bit, and then no terminal can start ("posix_spawnp failed").
+ */
+function makeSpawnHelperExecutable(): void {
+  if (process.platform === "win32") return;
+  try {
+    const root = dirname(dirname(createRequire(import.meta.url).resolve("node-pty")));
+    const helpers = [
+      join(root, "build", "Release", "spawn-helper"),
+      join(root, "prebuilds", `${process.platform}-${process.arch}`, "spawn-helper"),
+    ];
+    for (const helper of helpers) if (existsSync(helper)) chmodSync(helper, 0o755);
+  } catch (error) {
+    console.warn(`Fledge: could not prepare the terminal helper: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+makeSpawnHelperExecutable();
 
 /** How long a shell has to report its first prompt before its tab counts as not recorded. */
 export const CAPTURE_READY_MS = 20_000;

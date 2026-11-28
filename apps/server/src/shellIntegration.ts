@@ -17,7 +17,8 @@ const MAX_CAPTURE_CHARS = 256 * 1024;
 export type ShellFlavor = "powershell" | "bash" | "zsh";
 
 export function shellFlavor(file: string): ShellFlavor | null {
-  const name = basename(file).toLowerCase().replace(/\.exe$/, "");
+  // Split on both separators: a Windows path keeps its backslashes when read on another system.
+  const name = file.split(/[\\/]/).pop()!.toLowerCase().replace(/\.exe$/, "");
   if (name === "powershell" || name === "pwsh") return "powershell";
   if (name === "bash") return "bash";
   if (name === "zsh") return "zsh";

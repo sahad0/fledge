@@ -133,12 +133,16 @@ describe.each(shells)("commands typed in a $name tab", ({ file, flavor }) => {
     await t?.cleanup();
   });
 
-  const waitUntil = async <T>(probe: () => Promise<T | undefined>, timeoutMs = 60_000): Promise<T> => {
+  /** What the tab has shown so far, for the message of a wait that ran out. */
+  let screen: () => string = () => "";
+  const waitUntil = async <T>(what: string, probe: () => Promise<T | undefined>, timeoutMs = 60_000): Promise<T> => {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
       const value = await probe();
       if (value !== undefined) return value;
-      if (Date.now() > deadline) throw new Error("timed out");
+      if (Date.now() > deadline) {
+        throw new Error(`timed out waiting for ${what}; the tab showed ${JSON.stringify(screen().slice(-2000))}`);
+      }
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
   };
@@ -147,7 +151,12 @@ describe.each(shells)("commands typed in a $name tab", ({ file, flavor }) => {
     const { json: terminal } = (await t.api("POST", `/api/sessions/${sessionId}/terminals`, { kind: "shell" })) as { json: TerminalInfo };
     expect(terminal.commandCapture).toBe("pending");
     const socket = await openSocket(`${t.server.origin.replace("http", "ws")}/ws/terminals/${terminal.id}`, t.server.uiToken);
-    await waitUntil(async () => {
+    screen = () =>
+      socket.messages
+        .filter((message) => message.type === "output" || message.type === "snapshot")
+        .map((message) => message.data)
+        .join("");
+    await waitUntil("the first prompt", async () => {
       const { json } = await t.api("GET", `/api/sessions/${sessionId}/terminals`);
       return json.terminals[0].commandCapture === "active" ? true : undefined;
     });
@@ -156,7 +165,7 @@ describe.each(shells)("commands typed in a $name tab", ({ file, flavor }) => {
     const passingLine = flavor === "powershell" ? "Write-Output ('fledge-' + (1+1) + '-ok')" : 'echo "fledge-$((1+1))-ok"';
     const events = () => t.api("GET", `/api/sessions/${sessionId}/events?limit=2000`).then((r) => r.json.events as FledgeEvent[]);
     const commandRuns = async (count: number) =>
-      waitUntil(async () => {
+      waitUntil(`command ${count}`, async () => {
         const all = await events();
         return all.filter((event) => event.type === "command.run").length >= count ? all : undefined;
       });
@@ -191,10 +200,7 @@ describe.each(shells)("commands typed in a $name tab", ({ file, flavor }) => {
     expect(testRuns[0]).toMatchObject({ source: "user", data: { origin: "user", ok: false, runner: "node", terminalId: terminal.id } });
     expect(testRuns[0]!.data.failed).toBeGreaterThan(0);
 
-    const shown = socket.messages
-      .filter((message) => message.type === "output" || message.type === "snapshot")
-      .map((message) => message.data)
-      .join("");
+    const shown = screen();
     expect(shown).toContain("fledge-2-ok");
     expect(shown).not.toContain(`]${MARKER_CODE};`);
     socket.close();

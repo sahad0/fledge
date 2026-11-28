@@ -55,6 +55,11 @@ server's environment minus every `FLEDGE_*` variable; the UI and MCP tokens are 
 child's environment or on disk. A Claude terminal only gets the hook URL (inside a settings file
 under `FLEDGE_HOME/sessions/<id>/`), which can post hook events and nothing else.
 
+**Shell tabs.** A shell tab runs `FLEDGE_SHELL` when it is set (a path, or a name found on
+`PATH`). Otherwise it runs PowerShell 7 if installed, else Windows PowerShell, on Windows, and
+`$SHELL` (else `/bin/bash`) elsewhere. Commands are recorded in PowerShell, bash and zsh; any
+other shell opens unrecorded and the tab says so.
+
 ## Errors
 
 Every non-2xx response has this body:

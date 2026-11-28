@@ -49,10 +49,15 @@ changes they caused and any commits.
 
 **Shell tabs.** Fledge starts its own shell tabs with a small prompt hook, passed on the command
 line, that reports each command you run when it finishes: the command line, its exit code and its
-output. Your profile files are never changed. This is tested with Windows PowerShell; PowerShell 7,
-bash and zsh are supported in the code but untested. If Fledge cannot hook a shell, the tab says
-so, and only file changes and commits are seen there. Anything a command prints is recorded, so
-do not print secrets in a shell tab.
+output. Your profile files are never changed. SHELLS_TESTED If Fledge cannot hook a shell, the tab
+says so, and only file changes and commits are seen there. Anything a command prints is recorded,
+so do not print secrets in a shell tab.
+
+In bash, Fledge reads each command from the shell's history, so inside a Fledge tab it makes
+history take every command, including a repeated one or one typed with a leading space. When your
+own `HISTCONTROL` would have left such a command out, Fledge removes it from the history again
+once it has recorded it, so your history file ends up as you set it. The command is still in the
+session log: a leading space does not hide a command from Fledge.
 
 ## What is never collected
 
