@@ -1,3 +1,4 @@
+import type { AgentUse } from "./agents.ts";
 import type { Task } from "./task.ts";
 
 export type SessionStatus = "recording" | "ended";
@@ -9,8 +10,13 @@ export interface SessionSummary {
   readonly workspaceRoot: string;
   /** The workspace folder's name, for display; in an exported bundle `workspaceRoot` is this too. */
   readonly workspaceName: string;
-  /** Agent the session was opened for, if the creator named one; terminals may use others. */
+  /**
+   * Agent picked when the session was created, if any. Only a starting choice: say which agents
+   * were used from `agents` (or a report's `agents`), which come from the log.
+   */
   readonly provider: string | null;
+  /** The agents the log shows (`agentsInLog`), in order of first appearance. */
+  readonly agents: ReadonlyArray<AgentUse>;
   readonly model: string | null;
   /** When the session record was created. Not when work started: see `firstActivityAt`. */
   readonly createdAt: string;

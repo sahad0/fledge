@@ -1,3 +1,4 @@
+import { agentsInLog } from "../agents.ts";
 import type { FledgeEvent } from "../events.ts";
 import {
   bandFor,
@@ -511,6 +512,7 @@ export function scoreSession(
     metrics: metrics(session, analysis),
     keyMoments: keyMoments(analysis),
     toolUse: toolUse(events),
+    agents: agentsInLog(events),
     selfRecorded: true,
   };
 }

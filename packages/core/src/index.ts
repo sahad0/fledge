@@ -1,4 +1,5 @@
 // Browser-safe entry: types, schemas and pure helpers. Node-only code lives in `@fledge/core/node`.
+export * from "./agents.ts";
 export * from "./analysis/analyzeEvents.ts";
 export * from "./analysis/calibration.ts";
 export * from "./analysis/scoreSession.ts";

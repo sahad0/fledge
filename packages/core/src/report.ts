@@ -1,3 +1,4 @@
+import type { AgentUse } from "./agents.ts";
 import type { CandidateNote } from "./notes.ts";
 import type { TrustLevel, WitnessCheck } from "./room/trust.ts";
 import type { SessionSummary } from "./session.ts";
@@ -109,6 +110,11 @@ export interface Report {
   readonly metrics: ReadonlyArray<Metric>;
   readonly keyMoments: ReadonlyArray<KeyMoment>;
   readonly toolUse: ReadonlyArray<ToolUse>;
+  /**
+   * The agents the log shows, from `agentsInLog`: what to name in the report's header, rather than
+   * the agent picked when the session was created. Recomputed from the events, never taken on trust.
+   */
+  readonly agents: ReadonlyArray<AgentUse>;
   /**
    * Result of re-hashing the whole log when the report was generated. When it fails
    * (`firstBrokenSeq` not null), the overall score, band and every skill score are null and

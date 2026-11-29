@@ -22,6 +22,7 @@ describe("the transcript of a session without a room", () => {
         workspaceRoot: "shop-cart",
         workspaceName: "shop-cart",
         provider: "claude",
+        agents: [],
         model: null,
         createdAt: new Date(START).toISOString(),
         firstActivityAt: null,

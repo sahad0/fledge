@@ -1,3 +1,4 @@
+import { agentsInLog } from "@fledge/core";
 import type { CandidateNote, EventData, EventSource, EventType, FledgeEvent, SessionDetail, Task } from "@fledge/core";
 
 import { cartScenario } from "./cartScenario.ts";
@@ -36,10 +37,11 @@ export const REFUND_TASK: Task = {
   timeLimitMinutes: 60,
 };
 
-function summary(log: LogBuilder, base: Omit<SessionDetail, "eventCount" | "lastSeq" | "firstActivityAt" | "workspaceName">): SessionDetail {
+function summary(log: LogBuilder, base: Omit<SessionDetail, "eventCount" | "lastSeq" | "firstActivityAt" | "workspaceName" | "agents">): SessionDetail {
   const events = log.events;
   return {
     ...base,
+    agents: agentsInLog(events),
     workspaceName: base.workspaceRoot.split(/[\\/]+/).filter(Boolean).at(-1) ?? base.workspaceRoot,
     eventCount: events.length,
     lastSeq: events.at(-1)?.seq ?? null,
@@ -173,7 +175,7 @@ export class MockStore {
   append(sessionId: string, type: EventType, source: EventSource, provider: string | null, data: EventData): FledgeEvent {
     const session = this.sessions.get(sessionId)!;
     const event = session.log.push(type, source, provider, data);
-    session.detail = { ...session.detail, eventCount: session.log.events.length, lastSeq: event.seq, firstActivityAt: session.detail.firstActivityAt ?? event.ts };
+    session.detail = { ...session.detail, agents: agentsInLog(session.log.events), eventCount: session.log.events.length, lastSeq: event.seq, firstActivityAt: session.detail.firstActivityAt ?? event.ts };
     for (const listener of this.#listeners) listener(event);
     return event;
   }

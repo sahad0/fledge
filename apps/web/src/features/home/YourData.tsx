@@ -49,8 +49,8 @@ export function YourData({ sessionCount, onDeleted }: { sessionCount: number | n
       </h2>
       <p className="mt-1 mb-0 max-w-[620px] text-fg-2">
         Everything Fledge records stays on this computer
-        {sessionCount === null ? "." : `: ${plural(sessionCount, "session")} with their logs, reports and notes.`} Nothing is sent anywhere unless you
-        export a report file yourself.
+        {sessionCount === null ? "." : `: ${plural(sessionCount, "session")} with their logs, reports and notes.`} Nothing leaves it unless you export
+        a report file yourself, or join a live interview and agree to share that one session.
       </p>
       <div className="mt-3 flex items-center gap-3">
         <button type="button" className="text-fg-2 underline hover:text-fg disabled:opacity-50" onClick={() => setOpen(true)} disabled={sessionCount === 0}>

@@ -3,7 +3,7 @@ import { Link } from "react-router";
 
 import { Tooltip } from "../../components/ui/Tooltip.tsx";
 import { useNow } from "../../hooks/useNow.ts";
-import { agentLabel } from "../../lib/agents.ts";
+import { agentsLabel } from "../../lib/agents.ts";
 import { formatDuration, msBetween, workspaceLabel } from "../../lib/format.ts";
 
 export function sessionHref(session: Pick<SessionSummary, "id" | "status">): string {
@@ -60,7 +60,7 @@ export function SessionTable({ sessions, onDelete }: { sessions: ReadonlyArray<S
               <td className={`${cell} truncate font-mono text-[12px] text-fg-2`} title={session.workspaceRoot}>
                 {workspaceLabel(session)}
               </td>
-              <td className={`${cell} truncate text-fg-2`}>{agentLabel(session.provider)}</td>
+              <td className={`${cell} truncate text-fg-2`}>{agentsLabel(session.agents)}</td>
               <td className={`${cell} font-mono text-[12px] text-fg-2`}>{started.format(Date.parse(session.createdAt))}</td>
               <td className={`${cell} text-right font-mono text-[12px] text-fg-2`}>{duration === null ? "" : formatDuration(duration)}</td>
               <td className={`${cell} pl-4`}>

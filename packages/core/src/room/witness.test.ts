@@ -230,6 +230,7 @@ describe("room events and scoring", () => {
       title: "t",
       workspaceRoot: "<workspace>",
       workspaceName: "w",
+      agents: [],
       provider: null,
       model: null,
       createdAt: events[0]!.ts,

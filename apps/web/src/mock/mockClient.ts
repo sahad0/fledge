@@ -208,6 +208,7 @@ export function createMockClient(): MockClient {
           workspaceRoot,
           workspaceName: workspaceRoot.split("\\").at(-1)!,
           provider: null,
+          agents: [],
           model: null,
           createdAt: new Date().toISOString(),
           firstActivityAt: null,
@@ -345,6 +346,7 @@ export function createMockClient(): MockClient {
         workspaceRoot: request.workspaceRoot,
         workspaceName: request.workspaceRoot.split(/[\\/]+/).filter(Boolean).at(-1) ?? request.workspaceRoot,
         provider: request.provider ?? null,
+        agents: [],
         model: null,
         createdAt: new Date().toISOString(),
         firstActivityAt: null,
@@ -563,7 +565,7 @@ export function createMockClient(): MockClient {
       const count = [...terminals.values()].filter((terminal) => terminal.info.sessionId === id && terminal.info.kind === request.kind).length + 1;
       const terminal = new MockTerminal(store, id, request.kind, crypto.randomUUID(), count);
       terminals.set(terminal.info.id, terminal);
-      store.append(id, "tool.call", "user", null, { itemId: null, tool: `launch:${request.kind}`, kind: "other", input: {}, terminalId: terminal.info.id });
+      store.append(id, "tool.call", "user", request.kind === "shell" ? null : request.kind, { itemId: null, tool: `launch:${request.kind}`, kind: "other", input: {}, terminalId: terminal.info.id });
       return terminal.info;
     },
     async killTerminal(_id, terminalId) {

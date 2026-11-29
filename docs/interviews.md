@@ -65,7 +65,8 @@ directly to you.
 **What a passing log check proves, and what it does not.** It proves the log was not edited after
 it was written. It does not prove the work happened as shown: the log was recorded on the
 candidate's own machine, and someone who controls a machine can produce a convincing log of work
-they did not do. That is why the report says self-recorded. Watching the session live and talking
+they did not do. That is why the report says self-recorded (a report from a live room says what
+witnessed it, and that witnessing does not prove this either). Watching the session live and talking
 through it afterwards is what gives you confidence.
 
 **When the check fails.** The report names the first event that does not match ("log broken at
@@ -108,6 +109,6 @@ yet; judge it yourself from the diffs.
 
 A paid version with live rooms would remove some of these steps: the candidate joins with a code,
 interviewers watch the log as it is recorded, and a rooms service witnesses it
-([room-protocol.md](room-protocol.md)). Fledge can already join such a room, but its room screens
-are not built and there is no public rooms service yet, so this guide is still the way to run an
-interview. Company-provided agent access is planned.
+([room-protocol.md](room-protocol.md)). Fledge can already join such a room, with screens for
+joining, consent and the live room, but there is no public rooms service yet, so this guide is
+still the way to run an interview. Company-provided agent access is planned.

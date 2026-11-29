@@ -1,4 +1,4 @@
-import type { ToolInfo } from "@fledge/core";
+import type { AgentUse, ToolInfo } from "@fledge/core";
 
 const KNOWN: Record<string, string> = {
   claude: "Claude Code",
@@ -17,4 +17,17 @@ export function agentLabel(provider: string | null, tools?: ReadonlyArray<ToolIn
 /** "the agent" in sentences when the provider is unknown. */
 export function agentName(provider: string | null): string {
   return provider === null ? "the agent" : (KNOWN[provider] ?? provider);
+}
+
+/**
+ * The agents a session used, for headers and lists, from the log (`agentsInLog`), never from the
+ * agent picked at the start: "Claude Code", "Claude Code, Codex", "Codex opened" for a terminal
+ * whose tool Fledge does not record, and "No agent" when the log shows none.
+ */
+export function agentsLabel(agents: ReadonlyArray<AgentUse> | undefined): string {
+  const list = agents ?? [];
+  const acted = list.filter((agent) => agent.acted).map((agent) => agentName(agent.provider));
+  const opened = list.filter((agent) => !agent.acted).map((agent) => `${agentName(agent.provider)} opened`);
+  const parts = [...acted, ...opened];
+  return parts.length === 0 ? "No agent" : parts.join(", ");
 }

@@ -15,6 +15,7 @@ function summary(overrides: Partial<SessionSummary> = {}): SessionSummary {
     workspaceRoot: "/work/cart",
     workspaceName: "cart",
     provider: "claude",
+    agents: [],
     model: null,
     createdAt: at(0),
     firstActivityAt: null,

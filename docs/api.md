@@ -129,7 +129,9 @@ Every non-2xx response has this body:
 - `GET /api/sessions/:id/report` → `Report`, computed on request (see below).
 
 `SessionSummary` fields: `id`, `title`, `workspaceRoot`, `workspaceName` (the folder name, for
-display), `provider`, `model`, `createdAt`,
+display), `provider` (the agent picked at creation, only a starting choice), `agents` (the agents the
+log shows, `[{ provider, acted }]` in order of first appearance, from `agentsInLog`: `acted` when
+the log holds the agent's own activity, false when its terminal was only opened), `model`, `createdAt`,
 `firstActivityAt` (first event after `session.start`; null before), `endedAt`, `status`
 (`recording` | `ended`), `eventCount`, `lastSeq`, `hasGap`, `startHeadSha`, `taskId`, `taskTitle`.
 A time-limit countdown can use `task.timeLimitMinutes` from `createdAt` or `firstActivityAt`.
@@ -481,7 +483,8 @@ have no `terminalId`.
 display order, each `{ key, label, score | null, weight, evidence[] }`), `metrics` (`{ key, label,
 value, unit: "count" | "percent" | "seconds" | "boolean", detail }`), `keyMoments` (`{ seq, ts,
 kind: "strength" | "concern" | "neutral", title, detail }`, link them to events by `seq`),
-`toolUse` (`{ label, share }`), `chain` (`{ checked, firstBrokenSeq, reason }`), `trust`,
+`toolUse` (`{ label, share }`), `agents` (as in `SessionSummary`, recomputed from the events, so a
+bundle's report names what its log shows), `chain` (`{ checked, firstBrokenSeq, reason }`), `trust`,
 `selfRecorded` and `generatedAt`.
 
 **Trust.** `trust` is `{ level, reasons, caveats, failure, signedBy }` from `assessTrust`

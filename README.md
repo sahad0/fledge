@@ -94,9 +94,8 @@ including the advice on fairness.
 
 A paid version for companies adds live rooms: the candidate joins with a code, agrees to what is
 shared, and a rooms service relays the log to the interviewers and witnesses it
-([docs/room-protocol.md](docs/room-protocol.md)). Fledge's side of joining a room is built and
-reachable through its local API, but the room screens are not, and there is no public rooms
-service yet. Company-sponsored agent access and hosted workspaces are planned. The free version
+([docs/room-protocol.md](docs/room-protocol.md)). Fledge can join a room: the join, consent and
+live-room screens are built, but there is no public rooms service yet. Company-sponsored agent access and hosted workspaces are planned. The free version
 will stay free and local.
 
 ## How scoring works
@@ -127,8 +126,9 @@ the app's practice list. To write your own, see [docs/tasks.md](docs/tasks.md).
 - **Self-recorded sessions can be faked.** The log is hash-chained, so editing it afterwards is
   detectable (a report whose log fails the check shows no score), but someone who controls their
   own machine can produce a log of work they did not do the way it looks. Reports say
-  "self-recorded" for this reason. Treat a report as the start of
-  a conversation.
+  "self-recorded" for this reason. A live interview's report can say a rooms service witnessed
+  the log as it was recorded, which shows when each event existed, not that the work was done as
+  it appears. Treat a report as the start of a conversation.
 - **Used by hand on Windows 11 only.** The automated tests, including terminals and shell
   recording, pass on Windows, macOS and Linux, but nobody has yet run a whole session with a live
   agent on macOS or Linux. Reports of what breaks there are welcome.

@@ -7,6 +7,7 @@ import {
   sanitizeData,
   scrubPaths,
   upgradeTask,
+  type AgentUse,
   type CandidateNote,
   type EventData,
   type EventInput,
@@ -47,6 +48,7 @@ interface SessionRow {
   event_count: number;
   last_seq: number | null;
   first_activity_at: string | null;
+  agents_json: string | null;
 }
 
 interface EventRow {
@@ -121,11 +123,28 @@ const SESSION_COLUMNS = `
   (SELECT COUNT(*) FROM events e WHERE e.session = s.id) AS event_count,
   (SELECT MAX(seq) FROM events e WHERE e.session = s.id) AS last_seq,
   (SELECT ts FROM events e WHERE e.session = s.id AND e.type NOT IN ('session.start', 'session.end')
-    AND e.type NOT LIKE 'room.%' ORDER BY seq LIMIT 1) AS first_activity_at
+    AND e.type NOT LIKE 'room.%' ORDER BY seq LIMIT 1) AS first_activity_at,
+  (SELECT json_group_array(json_array(p, a, l)) FROM (
+    SELECT e.provider AS p,
+      MIN(CASE WHEN e.type = 'tool.call' AND json_extract(e.data, '$.tool') LIKE 'launch:%' THEN NULL ELSE e.seq END) AS a,
+      MIN(CASE WHEN e.type = 'tool.call' AND json_extract(e.data, '$.tool') LIKE 'launch:%' THEN e.seq END) AS l
+    FROM events e
+    WHERE e.session = s.id AND e.provider IS NOT NULL AND e.provider <> ''
+      AND e.type NOT IN ('session.start', 'session.end') AND e.type NOT LIKE 'room.%'
+    GROUP BY e.provider)) AS agents_json
 `;
 
 const clampLimit = (limit: number | undefined, fallback: number, max: number) =>
   Math.min(Math.max(1, Math.floor(limit ?? fallback)), max);
+
+/** The same answer as `agentsInLog` over the session's events, from the SQL in SESSION_COLUMNS. */
+export function agentsFromRow(json: string | null): AgentUse[] {
+  const rows = json === null ? [] : (JSON.parse(json) as Array<[string, number | null, number | null]>);
+  return rows
+    .map(([provider, acted, launched]) => ({ provider, acted: acted !== null, seq: Math.min(acted ?? Infinity, launched ?? Infinity) }))
+    .sort((a, b) => a.seq - b.seq)
+    .map(({ provider, acted }) => ({ provider, acted }));
+}
 
 function toDetail(row: SessionRow): SessionDetail {
   const task = row.task_json === null ? null : upgradeTask(JSON.parse(row.task_json));
@@ -135,6 +154,7 @@ function toDetail(row: SessionRow): SessionDetail {
     workspaceRoot: row.workspace_root,
     workspaceName: basename(row.workspace_root),
     provider: row.provider,
+    agents: agentsFromRow(row.agents_json),
     model: row.model,
     createdAt: row.created_at,
     firstActivityAt: row.first_activity_at,

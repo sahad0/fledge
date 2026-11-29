@@ -4,7 +4,7 @@ import type { CandidateNote, FledgeEvent, Metric, Report, SkillScore } from "@fl
 import { errorMessage } from "../../api/errors.ts";
 import { LoadingState } from "../../components/ui/States.tsx";
 import type { AsyncState } from "../../hooks/useAsync.ts";
-import { agentLabel } from "../../lib/agents.ts";
+import { agentsLabel } from "../../lib/agents.ts";
 import { cx } from "../../lib/cx.ts";
 import { formatDate, formatDuration, msBetween, plural, workspaceLabel } from "../../lib/format.ts";
 import { placeNotes } from "../../lib/notes.ts";
@@ -46,8 +46,9 @@ function Meta({ report, chain, eventCount }: { report: Report; chain: ChainResul
       </p>
       <p className="m-0">
         <span className={item}>
-          {agentLabel(session.provider)}
-          {session.model ? `, ${session.model}` : ""}
+          {agentsLabel(report.agents)}
+          {/* The model was named for the agent picked at the start; say it only if that agent acted. */}
+          {session.model && report.agents?.some((agent) => agent.acted && agent.provider === session.provider) ? `, ${session.model}` : ""}
         </span>
         <span className={cx(item, trust.tone === "concern" && "text-concern")}>{trust.text}</span>
         {broken === null ? (
