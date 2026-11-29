@@ -6,6 +6,7 @@ import { z } from "zod";
 import { FledgeEvent as FledgeEventSchema, type FledgeEvent } from "./events.ts";
 import { NOTE_MAX_CHARS, type CandidateNote } from "./notes.ts";
 import type { Report } from "./report.ts";
+import type { BundleWitness } from "./room/witness.ts";
 import type { SessionDetail, SessionSummary } from "./session.ts";
 import type { Task } from "./task.ts";
 
@@ -268,6 +269,11 @@ export interface ReportBundle {
   readonly notes: ReadonlyArray<CandidateNote>;
   /** Hash of the last event; null for an empty log. */
   readonly headHash: string | null;
+  /**
+   * Receipts and certificate from a live room's witness (docs/room-protocol.md); absent for a
+   * session recorded without one. Check it with `assessTrust`, never by its presence alone.
+   */
+  readonly witness?: BundleWitness;
 }
 
 /** POST /api/bundles/inspect body: a `ReportBundle` (checked loosely; see docs/api.md). */
@@ -294,6 +300,9 @@ export const ReportBundleInput = z.object({
     }),
   ),
   headHash: z.string().nullable(),
+  // Checked by `verifyWitness`, not here: a malformed witness section makes the log
+  // self-recorded, it does not make the bundle unreadable.
+  witness: z.unknown().optional(),
 });
 export type ReportBundleInput = z.infer<typeof ReportBundleInput>;
 

@@ -1,0 +1,107 @@
+{
+  "description": "Consent descriptor hashes: sha256 hex of the UTF-8 canonical JSON of the descriptor.",
+  "cases": [
+    {
+      "name": "the interview in the other vectors",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd"
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Sam Rivera"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": true
+        },
+        "retentionDays": 30,
+        "task": {
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
+        },
+        "agentPolicy": {
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      },
+      "canonical": "{\"agentPolicy\":{\"allowed\":null,\"summary\":\"Any coding agent you would use at work.\"},\"company\":{\"name\":\"Acme Robotics Ltd\"},\"interviewId\":\"iv_7Hq2KxP9\",\"issuedAt\":\"2026-11-02T08:59:30.000Z\",\"kind\":\"fledge.consent\",\"participants\":[{\"displayName\":\"Sam Rivera\",\"id\":\"p_cand\",\"role\":\"candidate\"},{\"displayName\":\"Dana Okafor\",\"id\":\"p_int1\",\"role\":\"interviewer\"},{\"displayName\":\"Lee Chen\",\"id\":\"p_obs1\",\"role\":\"observer\"}],\"retentionDays\":30,\"service\":{\"name\":\"Fledge Rooms (test)\",\"origin\":\"https://rooms.example.test\",\"witnessKeyIds\":[\"b7c4de6bb5f2e7e1\"]},\"shared\":{\"events\":true,\"workspaceFiles\":true},\"task\":{\"summary\":\"Refunds over £100 are off by a penny. Find out why and fix it, with a test.\",\"timeLimitMinutes\":45,\"title\":\"Fix the refund rounding bug\"},\"v\":1}",
+      "hash": "9f01b4c9bba2cdd8fd0ca83e95e70460e9e57893bd2b1af7593b06b965183468"
+    },
+    {
+      "name": "no file sharing, an agent allow-list, non-ASCII names",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd"
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Zoë Ångström"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "李雷"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": false
+        },
+        "retentionDays": 365,
+        "task": {
+          "title": "Add pagination",
+          "summary": null,
+          "timeLimitMinutes": null
+        },
+        "agentPolicy": {
+          "summary": "Claude Code or Codex only.",
+          "allowed": [
+            "claude",
+            "codex"
+          ]
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      },
+      "canonical": "{\"agentPolicy\":{\"allowed\":[\"claude\",\"codex\"],\"summary\":\"Claude Code or Codex only.\"},\"company\":{\"name\":\"Acme Robotics Ltd\"},\"interviewId\":\"iv_7Hq2KxP9\",\"issuedAt\":\"2026-11-02T08:59:30.000Z\",\"kind\":\"fledge.consent\",\"participants\":[{\"displayName\":\"Zoë Ångström\",\"id\":\"p_cand\",\"role\":\"candidate\"},{\"displayName\":\"李雷\",\"id\":\"p_int1\",\"role\":\"interviewer\"}],\"retentionDays\":365,\"service\":{\"name\":\"Fledge Rooms (test)\",\"origin\":\"https://rooms.example.test\",\"witnessKeyIds\":[\"b7c4de6bb5f2e7e1\"]},\"shared\":{\"events\":true,\"workspaceFiles\":false},\"task\":{\"summary\":null,\"timeLimitMinutes\":null,\"title\":\"Add pagination\"},\"v\":1}",
+      "hash": "d07d2320b84ecb60e58676cf2723c7a8663395e8dccea0d0a92d4b4282c1f57a"
+    }
+  ]
+}

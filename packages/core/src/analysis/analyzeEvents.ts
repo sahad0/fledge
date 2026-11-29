@@ -1,4 +1,4 @@
-import type { FledgeEvent } from "../events.ts";
+import { isRoomEvent, type FledgeEvent } from "../events.ts";
 import type { SessionSummary } from "../session.ts";
 import { SCORING } from "./calibration.ts";
 
@@ -119,7 +119,9 @@ export function analyzeEvents(
   session: Pick<SessionSummary, "status" | "endedAt">,
   rawEvents: ReadonlyArray<FledgeEvent>,
 ): SessionAnalysis {
-  const events = [...rawEvents].sort((a, b) => a.seq - b.seq);
+  // Room events (an interviewer's question, a pause) record the room, not the work: they never count
+  // as activity, close a change set or anchor a moment.
+  const events = rawEvents.filter((event) => !isRoomEvent(event)).sort((a, b) => a.seq - b.seq);
 
   let promptCount = 0;
   let promptCharsTotal = 0;

@@ -196,6 +196,10 @@ overall score 83 (6240 / 75), good.
   the first agent edit and the end.
 - **Tool use**: the share of agent edits, hand edits, commands, tests, searches and prompts among
   all of them. Searches are counted here but not scored.
+- **Room events** (`room.*`, recorded only in a live interview room; see
+  [room-protocol.md](room-protocol.md)) such as an interviewer's question or a pause are part of
+  the log but ignored by scoring: they are not activity, do not close a change set and are
+  not key moments.
 - **Log check**: whether every event's hash still matches. When it fails, the report page shows
   no score, band, finding or skills table, and marks the timeline as unverified from the turn
   that holds the altered event. The scores are absent from the data too: the report, an exported

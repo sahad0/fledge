@@ -13,3 +13,4 @@ export * from "./paths.ts";
 export * from "./report.ts";
 export * from "./session.ts";
 export * from "./task.ts";
+export * from "./room/index.ts";

@@ -1,0 +1,129 @@
+{
+  "description": "normalizeJoinCode(input) gives code, or rejects with reason. generateJoinCode with the given six random bytes gives code.",
+  "valid": [
+    {
+      "input": "FLG-7K2-QXM",
+      "code": "FLG-7K2-QXM"
+    },
+    {
+      "input": "flg-7k2-qxm",
+      "code": "FLG-7K2-QXM"
+    },
+    {
+      "input": "FLG7K2QXM",
+      "code": "FLG-7K2-QXM"
+    },
+    {
+      "input": "7K2QXM",
+      "code": "FLG-7K2-QXM"
+    },
+    {
+      "input": "7k2 qxm",
+      "code": "FLG-7K2-QXM"
+    },
+    {
+      "input": " flg 7k2 qxm ",
+      "code": "FLG-7K2-QXM"
+    },
+    {
+      "input": "FLG_7K2.QXM",
+      "code": "FLG-7K2-QXM"
+    },
+    {
+      "input": "FLG-7K2-QXM\n",
+      "code": "FLG-7K2-QXM"
+    },
+    {
+      "input": "ＦＬＧ-7K2-QXM",
+      "code": "FLG-7K2-QXM"
+    },
+    {
+      "input": "FLG–7K2—QXM",
+      "code": "FLG-7K2-QXM"
+    },
+    {
+      "input": "FLG-0O0-1IL",
+      "code": "FLG-000-111"
+    },
+    {
+      "input": "FLG-UUU-000",
+      "code": "FLG-VVV-000"
+    },
+    {
+      "input": "F1G-7K2-QXM",
+      "code": "FLG-7K2-QXM"
+    },
+    {
+      "input": "FLG-FLG-123",
+      "code": "FLG-F1G-123"
+    },
+    {
+      "input": "flgflg123",
+      "code": "FLG-F1G-123"
+    },
+    {
+      "input": "FLG-ABC-DEF",
+      "code": "FLG-ABC-DEF"
+    }
+  ],
+  "rejected": [
+    {
+      "input": "",
+      "ok": false,
+      "reason": "length"
+    },
+    {
+      "input": "FLG-7K2-QX",
+      "ok": false,
+      "reason": "length"
+    },
+    {
+      "input": "FLG-7K2-QXMM",
+      "ok": false,
+      "reason": "length"
+    },
+    {
+      "input": "FLG-7K2-QX!",
+      "ok": false,
+      "reason": "character"
+    },
+    {
+      "input": "FLG-7K2-QXЖ",
+      "ok": false,
+      "reason": "character"
+    },
+    {
+      "input": "XYZ-7K2-QXM",
+      "ok": false,
+      "reason": "prefix"
+    },
+    {
+      "input": "FLG/7K2/QXM",
+      "ok": false,
+      "reason": "length"
+    },
+    {
+      "input": "7K2QX😀",
+      "ok": false,
+      "reason": "character"
+    }
+  ],
+  "generated": [
+    {
+      "randomBytesHex": "000102030405",
+      "code": "FLG-012-345"
+    },
+    {
+      "randomBytesHex": "1f3f5f7f9fbf",
+      "code": "FLG-ZZZ-ZZZ"
+    },
+    {
+      "randomBytesHex": "ffffffffffff",
+      "code": "FLG-ZZZ-ZZZ"
+    },
+    {
+      "randomBytesHex": "20e0a1c2d3e4",
+      "code": "FLG-001-2K4"
+    }
+  ]
+}

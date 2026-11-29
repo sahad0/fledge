@@ -1,0 +1,33 @@
+{
+  "warning": "TEST ONLY. These keys are published in the Fledge repository. Never trust them outside tests, never pin them in a release.",
+  "keys": [
+    {
+      "name": "witness key 1",
+      "seedHex": "b689bad78363a957fac56bf176261fed35f622b11baed14ffd1378e8a2984fa9",
+      "publicKey": "NjKo4AdXCvR-BcaCqCaRCTjVXrs0UtIYKT0aCClA2ow",
+      "keyId": "b7c4de6bb5f2e7e1",
+      "record": {
+        "keyId": "b7c4de6bb5f2e7e1",
+        "alg": "Ed25519",
+        "publicKey": "NjKo4AdXCvR-BcaCqCaRCTjVXrs0UtIYKT0aCClA2ow",
+        "notBefore": "2026-01-01T00:00:00.000Z",
+        "notAfter": null,
+        "status": "active"
+      }
+    },
+    {
+      "name": "other key 2",
+      "seedHex": "566bd50950af7e65660b8091fba50f496ab0d66405a87b7f8017cd8974f56d71",
+      "publicKey": "LL8bbplIgdITrBy0y9tthgFf7KXnrOMWJAka0K4JXSk",
+      "keyId": "e8fba2e387e73845",
+      "record": {
+        "keyId": "e8fba2e387e73845",
+        "alg": "Ed25519",
+        "publicKey": "LL8bbplIgdITrBy0y9tthgFf7KXnrOMWJAka0K4JXSk",
+        "notBefore": "2026-01-01T00:00:00.000Z",
+        "notAfter": null,
+        "status": "active"
+      }
+    }
+  ]
+}

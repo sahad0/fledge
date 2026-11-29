@@ -20,6 +20,7 @@ During a session Fledge writes an event log. Each event has a time, a type and d
 | Commit | The commit hash, its subject line and the number of files changed |
 | Terminal opened | Which kind of terminal you opened (Claude Code, Codex, Gemini or a shell) |
 | Session end | Why it ended |
+| Room events | Only in a live interview room (Fledge for Teams, specified in [room-protocol.md](room-protocol.md) but not built yet): what you consented to, who joined or left, questions, snippets and timer changes from the interviewer, when you paused sharing, which files an interviewer viewed, and when the room ended |
 
 **Paths.** Before an event is stored, your workspace folder's full path is replaced with
 `<workspace>` and your home folder with `~` everywhere in it, and a path inside the workspace

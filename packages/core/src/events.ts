@@ -13,11 +13,22 @@ export const EVENT_TYPES = [
   "command.run",
   "test.run",
   "git.commit",
+  // Live room events (Fledge for Teams), written by the candidate app; scoring ignores them.
+  "room.joined",
+  "room.participant",
+  "room.question",
+  "room.snippet",
+  "room.timer",
+  "room.paused",
+  "room.resumed",
+  "room.file_viewed",
+  "room.ended",
 ] as const;
 export const EventType = z.enum(EVENT_TYPES);
 export type EventType = z.infer<typeof EventType>;
 
-export const EventSource = z.enum(["agent", "user", "system", "recorder"]);
+/** `room`: something that happened in a live interview room, as the candidate app received it. */
+export const EventSource = z.enum(["agent", "user", "system", "recorder", "room"]);
 export type EventSource = z.infer<typeof EventSource>;
 
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
@@ -126,7 +137,44 @@ export interface EventDataByType {
     origin: CommitOrigin;
     terminalId?: string;
   };
+  // Live room events. docs/room-protocol.md says when the candidate app writes each one.
+  /** Consent given and the room went live. `consent` is the descriptor shown; its hash is `consentHash`. */
+  "room.joined": {
+    interviewId: string;
+    service: string;
+    participantId: string;
+    consentHash: string;
+    consent: Json;
+  };
+  /** Someone joined or left the room, as the candidate's roster showed it. */
+  "room.participant": {
+    change: "joined" | "left";
+    participant: RoomActorData;
+    rosterVersion: number;
+  };
+  "room.question": { messageId: string; from: RoomActorData; text: string };
+  /** Text offered to the candidate; never applied by the app. */
+  "room.snippet": { messageId: string; from: RoomActorData; text: string; language: string | null };
+  /** `endsAt` in the room service's clock; null when the timer was cleared. */
+  "room.timer": { messageId: string; from: RoomActorData; endsAt: string | null };
+  "room.paused": Record<string, never>;
+  "room.resumed": { pausedMs: number; eventsWhilePaused: number };
+  /** An interviewer viewed the file tree (`path` null) or one file. `status` is what they got. */
+  "room.file_viewed": { view: "tree" | "file"; path: string | null; by: RoomActorData; status: string };
+  "room.ended": { reason: string; by: RoomActorData | null };
 }
+
+/** A room participant as recorded in a room event. */
+export interface RoomActorData {
+  id: string;
+  role: "candidate" | "interviewer" | "observer";
+  displayName: string;
+}
+
+/** Event types that record the live room rather than the work. Scoring ignores them. */
+export const ROOM_EVENT_TYPES = EVENT_TYPES.filter((type) => type.startsWith("room."));
+
+export const isRoomEvent = (event: { readonly type: string }): boolean => event.type.startsWith("room.");
 
 /** Builds a typed event input; the data is checked against `EventDataByType` at compile time. */
 export function eventInput<T extends EventType>(

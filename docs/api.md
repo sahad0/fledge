@@ -178,6 +178,9 @@ event, null for the whole session. `text` is trimmed, 1 to 2,000 characters.
   (as `workspaceName` does). Events of sessions recorded before path scrubbing (see Events) keep
   the paths they were recorded with. Sent with
   `content-disposition: attachment; filename="fledge-<task or session>-<date>.fledge.json"`.
+  The type also allows an optional `witness` section (receipts and a certificate from a live
+  room's witness, see [room-protocol.md](room-protocol.md)); the server does not produce or check
+  it yet, and `inspect` accepts and ignores it.
 - `POST /api/bundles/inspect` with a `ReportBundle` as the body (up to 20 MB) →
   `InspectBundleResponse` `{ verified: { chainOk, firstBrokenSeq, checked, reportMatches },
   session, report, events, notes, bundledScoringVersion }`. Stores nothing. The server re-hashes
@@ -293,8 +296,8 @@ unknown session or terminal fails with HTTP 404.
 
 ## Events
 
-Every event: `{ v: 1, session, seq, ts, source: "agent" | "user" | "system" | "recorder", type,
-provider: string | null, data, prev, hash }`. `seq` starts at 0 for `session.start`; `prev` is the
+Every event: `{ v: 1, session, seq, ts, source: "agent" | "user" | "system" | "recorder" | "room",
+type, provider: string | null, data, prev, hash }`. `seq` starts at 0 for `session.start`; `prev` is the
 previous event's hash (null for the first); `hash` is sha256 of the canonical JSON (keys sorted,
 no whitespace) of the event without `hash`. Secrets are redacted and every string in `data` is
 cut at 16 KB before hashing. The events table rejects UPDATE and DELETE.
@@ -311,6 +314,19 @@ cut at 16 KB before hashing. The events table rejects UPDATE and DELETE.
 | `command.run` | `{ itemId, command, exitCode, failed, durationMs, output }` |
 | `test.run` | `{ itemId, command, passed, failed, ok, runner, origin: "agent" \| "app" \| "mcp" \| "user" }` |
 | `git.commit` | `{ sha, message, filesChanged, origin: "agent" \| "detected" \| "user" }` |
+| `room.joined` | `{ interviewId, service, participantId, consentHash, consent }` |
+| `room.participant` | `{ change: "joined" \| "left", participant, rosterVersion }` |
+| `room.question` | `{ messageId, from, text }` |
+| `room.snippet` | `{ messageId, from, text, language }` |
+| `room.timer` | `{ messageId, from, endsAt }` |
+| `room.paused` | `{}` |
+| `room.resumed` | `{ pausedMs, eventsWhilePaused }` |
+| `room.file_viewed` | `{ view: "tree" \| "file", path, by, status }` |
+| `room.ended` | `{ reason, by }` |
+
+The `room.*` types (source `room`) record a live interview room and are written only in a room
+session ([room-protocol.md](room-protocol.md); no room code ships yet). `from`, `by` and
+`participant` are `{ id, role, displayName }`. Scoring ignores them.
 
 For a timeline: `tool.call` with `kind: "approval"` is a permission prompt; `tool.call` with a
 `tool` starting `launch:` is the user opening a terminal; `tool.result.approval.latencyMs` is how

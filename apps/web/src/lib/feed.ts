@@ -86,6 +86,9 @@ export function feedRow(event: FledgeEvent, waiting = false): FeedRow | null {
     }
     case "git.commit":
       return row("commit", `${str(data.sha)?.slice(0, 7) ?? ""} ${str(data.message) ?? ""}`.trim());
+    default:
+      // Live room events (room.*) get feed rows when the room UI exists.
+      return null;
   }
 }
 
