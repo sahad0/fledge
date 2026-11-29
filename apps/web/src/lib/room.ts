@@ -273,3 +273,18 @@ export function endFacts(view: Pick<RoomView, "ended" | "witness" | "session">):
   if (certificate.status === "broken") return { title, shared, certificate: "Witnessing broke. The report counts as self-recorded." };
   return { title, shared, certificate: `Received, for ${plural(certificate.eventCount, "event")}.` };
 }
+
+/**
+ * How many whole names fit in `available` pixels, given each name's width, the gap between items
+ * and the width of the "and N more" label for N hidden. Never cuts a name: if even the first one
+ * does not fit beside the label, none is shown.
+ */
+export function fitCount(widths: ReadonlyArray<number>, available: number, gap: number, moreWidth: (hidden: number) => number): number {
+  for (let shown = widths.length; shown >= 0; shown -= 1) {
+    const names = widths.slice(0, shown).reduce((sum, width) => sum + width, 0) + gap * Math.max(0, shown - 1);
+    const hidden = widths.length - shown;
+    const total = hidden === 0 ? names : names + (shown > 0 ? gap : 0) + moreWidth(hidden);
+    if (total <= available) return shown;
+  }
+  return 0;
+}

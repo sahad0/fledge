@@ -308,6 +308,8 @@ async function main(): Promise<void> {
     await page.goto(uiUrl!);
     await page.getByRole("heading", { name: "Join a live interview" }).waitFor();
     const serviceField = page.getByLabel("Interview service");
+    // The default arrives with the first room view over the socket, a moment after the page.
+    await until(() => serviceField.inputValue(), (value) => value !== "", "the service field to fill", 10_000).catch(() => undefined);
     if ((await serviceField.inputValue()) !== origin) findings.push(`the service field was not filled from the default: ${await serviceField.inputValue()}`);
     await page.getByLabel("Join code").fill("FLG-000-000");
     await page.getByLabel("Your name").fill("Sam Rivera");
@@ -375,8 +377,12 @@ async function main(): Promise<void> {
     await until(room, (view) => view.questions.length === 1 && view.snippets.length === 1 && view.timer !== null, "question, snippet and timer");
     danaSocket.send("files.list.get", {});
     await danaSocket.waitFor((m) => m.type === "files.list.result", "the file list");
-    danaSocket.send("files.read.get", { path: "fledge.task.json" });
-    await danaSocket.waitFor((m) => m.type === "files.read.result", "a file");
+    // A run of file views, which the report groups into one line.
+    for (const path of ["fledge.task.json", "notes.txt", "missing.js", ".env", "fledge.task.json"]) {
+      const before = danaSocket.messages.filter((m) => m.type === "files.read.result").length;
+      danaSocket.send("files.read.get", { path });
+      await until(() => danaSocket.messages.filter((m) => m.type === "files.read.result").length, (count) => count > before, `reading ${path}`);
+    }
     const priyaSocket = new Staff("Priya");
     staff.push(priyaSocket);
     const priyaToken = await tokenFor(priya);
@@ -384,6 +390,21 @@ async function main(): Promise<void> {
     await until(room, (view) => view.rosterChanges.some((change: any) => change.participant.displayName === "Priya Shah-Lindqvist"), "Priya in the roster");
     await page.getByText("Priya Shah-Lindqvist").first().waitFor();
     await shoot("07-workspace-notice");
+    // The room bar alone: whole names while they fit, then "and N more", the count always there.
+    for (const [label, size] of [["wide", WIDE], ["narrow", NARROW], ["phone", { width: 560, height: 900 }]] as const) {
+      await page.setViewportSize(size);
+      await sleep(400);
+      await page.screenshot({ path: join(OUT, `19-room-bar-${label}.png`), clip: { x: 0, y: 0, width: size.width, height: 100 } });
+      const bar = await page.evaluate(() => {
+        const list = document.querySelector("ul[aria-label='In the room']");
+        const box = list?.parentElement;
+        const width = list instanceof HTMLElement ? list.offsetWidth : 0;
+        return { text: list?.textContent ?? "", overflow: box === null || box === undefined ? null : width > box.clientWidth + 1 };
+      });
+      log("room bar", label, bar);
+      if (bar.overflow) findings.push(`room bar ${label}: names overflow (${bar.text})`);
+    }
+    await page.setViewportSize(WIDE);
     await page.getByRole("button", { name: "Show" }).click();
     await page.getByRole("heading", { name: "Questions" }).waitFor();
     await shoot("08-workspace-panel", { narrow: openDrawer, afterNarrow: closeDrawer });
@@ -449,6 +470,19 @@ async function main(): Promise<void> {
       await sleep(250);
       await trust.screenshot({ path: join(OUT, `17-report-trust-${name}.png`) });
     }
+    // What the room did, in the transcript.
+    const happened = page.locator("article section").filter({ has: page.getByRole("heading", { name: "What happened" }) });
+    for (const [name, size] of [["wide", WIDE], ["narrow", NARROW]] as const) {
+      // Tall enough that the whole section is on screen, since panes scroll inside the page.
+      await page.setViewportSize({ width: size.width, height: 3200 });
+      await sleep(300);
+      await happened.scrollIntoViewIfNeeded();
+      await happened.screenshot({ path: join(OUT, `20-report-transcript-${name}.png`) });
+    }
+    const transcriptText = await happened.innerText();
+    for (const expected of ["agreed to share this session", "Dana Okafor asked:", "offered a snippet", "set the timer", "Sharing paused for", "joined the room", "Dana Okafor opened", "ended the interview"]) {
+      if (!transcriptText.includes(expected)) findings.push(`transcript is missing "${expected}"`);
+    }
     await page.setViewportSize(WIDE);
     await page.emulateMedia({ media: "print" });
     await page.pdf({ path: join(OUT, "18-report-print.pdf") }).catch(() => undefined);
@@ -465,6 +499,20 @@ async function main(): Promise<void> {
     await page.getByRole("button", { name: "Done" }).click();
     await page.getByRole("heading", { name: "Join a live interview" }).waitFor();
     log("idle again");
+
+    // 12. The same session opened as a shared report file: the transcript shows the room there too.
+    const bundle = await fledgeApi(`/api/sessions/${sessionId}/bundle`);
+    await page.locator("input[type=file]").setInputFiles({ name: "interview.fledge.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(bundle)) });
+    await page.getByText("Opened from a file").first().waitFor({ timeout: 30_000 });
+    const shared = page.locator("article section").filter({ has: page.getByRole("heading", { name: "What happened" }) });
+    await page.setViewportSize({ width: WIDE.width, height: 3200 });
+    await sleep(300);
+    await shared.scrollIntoViewIfNeeded();
+    await shared.screenshot({ path: join(OUT, "21-shared-report-transcript-wide.png") });
+    const sharedText = await shared.innerText();
+    if (!sharedText.includes("Dana Okafor asked:")) findings.push("the shared report's transcript has no room entries");
+    const sharedTrust = await page.locator("section[aria-labelledby='trust-heading']").innerText();
+    log("shared trust", sharedTrust.split("\n").slice(0, 2));
     writeFileSync(join(OUT, "service.log"), serviceLog);
     writeFileSync(join(OUT, "fledge.log"), fledgeLog);
   } finally {

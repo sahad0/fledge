@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { RoomView } from "@fledge/core";
 import { Copy } from "lucide-react";
 
@@ -9,35 +9,81 @@ import { useNow } from "../../hooks/useNow.ts";
 import { cx } from "../../lib/cx.ts";
 import { formatTimeOfDay } from "../../lib/feed.ts";
 import { plural } from "../../lib/format.ts";
-import { connectionText, fileViewStatus, fileViewText, personLabel, ROLE_LABELS, timerText, type RoomNotice } from "../../lib/room.ts";
+import { connectionText, fileViewStatus, fileViewText, fitCount, personLabel, ROLE_LABELS, timerText, type RoomNotice } from "../../lib/room.ts";
 import { RoomProblems } from "./RoomProblems.tsx";
 
-/** The room bar's people: everyone, always, with who is not connected. Roles show on wide windows. */
+/** One person in the room bar, never cut short. Roles show on wide windows. */
+function Person({ person, view, probe = false }: { person: RosterEntryView; view: RoomView; probe?: boolean }) {
+  const self = person.id === view.participantId;
+  const label = `${personLabel(person, view.participantId)}${person.connected ? "" : ", not connected"}`;
+  return (
+    <li className="flex shrink-0 items-center gap-1.5 whitespace-nowrap" title={label} data-person={probe ? "" : undefined}>
+      <i aria-hidden="true" className={cx("size-1.5 shrink-0 rounded-full", person.connected ? "bg-fg-2" : "border border-fg-3 bg-transparent")} />
+      <span className={person.connected ? "text-fg" : "text-fg-3"}>{person.displayName}</span>
+      <span className="shrink-0 text-fg-3 empty:hidden">
+        {self ? "you" : <span className="hidden lg:inline">{ROLE_LABELS[person.role]}</span>}
+        {person.connected ? null : self ? ", away" : <span className="hidden lg:inline">, away</span>}
+      </span>
+      {!person.connected && !self && <span className="shrink-0 text-fg-3 lg:hidden">away</span>}
+    </li>
+  );
+}
+
+type RosterEntryView = NonNullable<RoomView["roster"]>["participants"][number];
+
+/**
+ * The room bar's people: the count always, then whole names while they fit, then "and N more".
+ * A hidden copy of every item is measured so no name is ever cut.
+ */
 function Roster({ view }: { view: RoomView }) {
   const people = view.roster?.participants ?? [];
+  const list = useRef<HTMLDivElement>(null);
+  const measure = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(people.length);
+
+  useLayoutEffect(() => {
+    const box = list.current;
+    const probe = measure.current;
+    if (box === null || probe === null) return;
+    const fit = () => {
+      const items = [...probe.querySelectorAll<HTMLElement>("[data-person]")].map((item) => item.offsetWidth);
+      const mores = [...probe.querySelectorAll<HTMLElement>("[data-more]")].map((item) => item.offsetWidth);
+      setShown(fitCount(items, box.clientWidth, 12, (hidden) => mores[hidden - 1] ?? 80));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [people, view.participantId]);
+
+  const hidden = people.slice(shown);
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className="flex min-w-0 flex-1 items-center gap-2">
       <span className="shrink-0 text-fg-3">In the room ({people.length})</span>
-      <ul aria-label="In the room" className="m-0 flex min-w-0 list-none items-center gap-3 overflow-hidden p-0">
-        {people.map((person) => {
-          const self = person.id === view.participantId;
-          const label = `${personLabel(person, view.participantId)}${person.connected ? "" : ", not connected"}`;
-          return (
-            <li key={person.id} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap" title={label}>
-              <i
-                aria-hidden="true"
-                className={cx("size-1.5 shrink-0 rounded-full", person.connected ? "bg-fg-2" : "border border-fg-3 bg-transparent")}
-              />
-              <span className={cx("max-w-[180px] truncate", person.connected ? "text-fg" : "text-fg-3")}>{person.displayName}</span>
-              <span className="shrink-0 text-fg-3 empty:hidden">
-                {self ? "you" : <span className="hidden lg:inline">{ROLE_LABELS[person.role]}</span>}
-                {person.connected ? null : self ? ", away" : <span className="hidden lg:inline">, away</span>}
-              </span>
-              {!person.connected && !self && <span className="shrink-0 text-fg-3 lg:hidden">away</span>}
+      <div ref={list} className="relative flex min-w-0 flex-1 items-center overflow-hidden">
+        <ul aria-label="In the room" className="m-0 flex list-none items-center gap-3 p-0">
+          {people.slice(0, shown).map((person) => (
+            <Person key={person.id} person={person} view={view} />
+          ))}
+          {hidden.length > 0 && (
+            <li className="shrink-0 whitespace-nowrap text-fg-3" title={hidden.map((person) => personLabel(person, view.participantId)).join(", ")}>
+              {shown === 0 ? `${people.length} people` : `and ${hidden.length} more`}
             </li>
-          );
-        })}
-      </ul>
+          )}
+        </ul>
+        <div ref={measure} aria-hidden="true" className="invisible absolute top-0 left-0 flex gap-3 whitespace-nowrap">
+          <ul className="m-0 flex list-none gap-3 p-0">
+            {people.map((person) => (
+              <Person key={person.id} person={person} view={view} probe />
+            ))}
+          </ul>
+          {people.map((person, index) => (
+            <span key={person.id} data-more="">
+              {index + 1 === people.length ? `${people.length} people` : `and ${index + 1} more`}
+            </span>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -81,7 +127,6 @@ export function RoomBar({ view, onPause, onResume, onOpenPanel, busy }: { view: 
       </button>
       <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-line" />
       <Roster view={view} />
-      <span className="flex-1" />
       {connection !== null && (
         <span role="status" className={cx("min-w-0 shrink truncate", connection.tone === "warn" ? "text-warn" : "text-fg-2")} title={connection.text}>
           {view.connection.status === "reconnecting" ? (

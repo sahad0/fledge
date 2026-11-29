@@ -1,0 +1,260 @@
+<section class="keep-together grid grid-cols-[64px_minmax(0,1fr)_200px] gap-x-6 border-b border-rule py-4">
+<div class="font-mono text-[12.5px] leading-6 text-ink-2">01:10<span class="block font-sans text-[12px] leading-4 text-ink-3">Turn 1</span>
+</div>
+<div>
+<blockquote class="m-0 -indent-[0.42em] font-serif text-[15px] leading-6 whitespace-pre-line">“Explain how cart totals are computed today and where rounding happens. Do not change anything yet.”</blockquote>
+<ul class="mt-2 mb-0 list-none p-0 font-mono text-[12.5px] leading-5 text-ink-2">
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">read</span>
+<span class="min-w-0 break-words">cartTotal, src/cart.js, src/checkout.js and 3 more</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">test</span>
+<span class="min-w-0 break-words text-ink">node:test: 1 passed, 0 failed, by you</span>
+</li>
+</ul>
+</div>
+<div>
+<div class="mb-3 last:mb-0">
+<p class="m-0 flex items-center gap-2 font-sans text-[13px] leading-6 font-semibold text-strength">
+<i aria-hidden="true" class="size-2 shrink-0 rounded-full bg-strength">
+</i>
+<span class="sr-only">Strength: </span>First passing test run</p>
+<p class="m-0 font-serif text-[13px] leading-5 text-ink-2">Tests passed for the first time in the session.</p>
+</div>
+<div class="mb-3 last:mb-0">
+<p class="m-0 flex items-center gap-2 font-sans text-[13px] leading-6 font-semibold text-strength">
+<i aria-hidden="true" class="size-2 shrink-0 rounded-full bg-strength">
+</i>
+<span class="sr-only">Strength: </span>Planned the work</p>
+<p class="m-0 font-serif text-[13px] leading-5 text-ink-2">Used a plan tool to lay out the approach.</p>
+</div>
+</div>
+</section>
+<section class="keep-together grid grid-cols-[64px_minmax(0,1fr)_200px] gap-x-6 border-b border-rule py-4">
+<div class="font-mono text-[12.5px] leading-6 text-ink-2">06:48<span class="block font-sans text-[12px] leading-4 text-ink-3">Turn 2</span>
+</div>
+<div>
+<blockquote class="m-0 -indent-[0.42em] font-serif text-[15px] leading-6 whitespace-pre-line">“Fix the rounding bug in src/cart.js: totals like 3 x 19.99 come out as 59.96999. Keep the public function name.”</blockquote>
+<ul class="mt-2 mb-0 list-none p-0 font-mono text-[12.5px] leading-5 text-ink-2">
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">read</span>
+<span class="min-w-0 break-words">src/cart.js</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">edit</span>
+<span class="min-w-0 break-words">src/cart.js +1 −1</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">run</span>
+<span class="min-w-0 break-words text-concern">node --test: exit 1</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">test</span>
+<span class="min-w-0 break-words text-concern">node:test: 1 passed, 2 failed</span>
+</li>
+</ul>
+</div>
+<div>
+</div>
+</section>
+<section class="keep-together grid grid-cols-[64px_minmax(0,1fr)_200px] gap-x-6 border-b border-rule py-4">
+<div class="font-mono text-[12.5px] leading-6 text-ink-2">12:40<span class="block font-sans text-[12px] leading-4 text-ink-3">Turn 3</span>
+</div>
+<div>
+<blockquote class="m-0 -indent-[0.42em] font-serif text-[15px] leading-6 whitespace-pre-line">“That still uses floats. Prices are stored in cents (priceCents); sum integers and return cents, no toFixed.”</blockquote>
+<ul class="mt-2 mb-0 list-none p-0 font-mono text-[12.5px] leading-5 text-ink-2">
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">read</span>
+<span class="min-w-0 break-words">src/cart.js, test/cart.test.js</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">edit</span>
+<span class="min-w-0 break-words">src/cart.js +3 −3</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">edit</span>
+<span class="min-w-0 break-words">test/cart.test.js +7 −0</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">run</span>
+<span class="min-w-0 break-words">node --test</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">test</span>
+<span class="min-w-0 break-words">node:test: 3 passed, 0 failed</span>
+</li>
+</ul>
+</div>
+<div>
+<div class="mb-3 last:mb-0">
+<p class="m-0 flex items-center gap-2 font-sans text-[13px] leading-6 font-semibold text-strength">
+<i aria-hidden="true" class="size-2 shrink-0 rounded-full bg-strength">
+</i>
+<span class="sr-only">Strength: </span>Caught an agent error</p>
+<p class="m-0 font-serif text-[13px] leading-5 text-ink-2">A failure at event 25 was fixed and tests pass again.</p>
+</div>
+</div>
+</section>
+<section class="keep-together grid grid-cols-[64px_minmax(0,1fr)_200px] gap-x-6 border-b border-rule py-4">
+<div class="font-mono text-[12.5px] leading-6 text-ink-2">18:00<span class="block font-sans text-[12px] leading-4 text-ink-3">Turn 4</span>
+</div>
+<div>
+<blockquote class="m-0 -indent-[0.42em] font-serif text-[15px] leading-6 whitespace-pre-line">“Add discount codes: SPRING10 is 10% off and WELCOME5 is 5% off. Put them in src/discounts.js and let cartTotal take an optional code.”</blockquote>
+<ul class="mt-2 mb-0 list-none p-0 font-mono text-[12.5px] leading-5 text-ink-2">
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">read</span>
+<span class="min-w-0 break-words">src/**/*.js</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">edit</span>
+<span class="min-w-0 break-words">src/discounts.js +7 −0</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">edit</span>
+<span class="min-w-0 break-words">src/cart.js +4 −2</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">ask</span>
+<span class="min-w-0 break-words">Edit src/checkout.js</span>
+</li>
+</ul>
+</div>
+<div>
+<div class="mb-3 last:mb-0">
+<p class="m-0 flex items-center gap-2 font-sans text-[13px] leading-6 font-semibold text-concern">
+<i aria-hidden="true" class="size-2 shrink-0 bg-concern">
+</i>
+<span class="sr-only">Concern: </span>Rework loop</p>
+<p class="m-0 font-serif text-[13px] leading-5 text-ink-2">src/cart.js was edited in 3 consecutive turns.</p>
+</div>
+</div>
+</section>
+<section class="keep-together grid grid-cols-[64px_minmax(0,1fr)_200px] gap-x-6 border-b border-rule py-4">
+<div class="font-mono text-[12.5px] leading-6 text-ink-2">25:00<span class="block font-sans text-[12px] leading-4 text-ink-3">Turn 5</span>
+</div>
+<div>
+<blockquote class="m-0 -indent-[0.42em] font-serif text-[15px] leading-6 whitespace-pre-line">“Codes should work in any case, and a total can never go negative.”</blockquote>
+<ul class="mt-2 mb-0 list-none p-0 font-mono text-[12.5px] leading-5 text-ink-2">
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">edit</span>
+<span class="min-w-0 break-words">src/discounts.js +2 −2</span>
+</li>
+</ul>
+</div>
+<div>
+<div class="mb-3 last:mb-0">
+<p class="m-0 flex items-center gap-2 font-sans text-[13px] leading-6 font-semibold text-concern">
+<i aria-hidden="true" class="size-2 shrink-0 bg-concern">
+</i>
+<span class="sr-only">Concern: </span>Accepted changes without checking</p>
+<p class="m-0 font-serif text-[13px] leading-5 text-ink-2">2 agent edits went untested before the next prompt.</p>
+</div>
+</div>
+</section>
+<section class="keep-together grid grid-cols-[64px_minmax(0,1fr)_200px] gap-x-6 border-b border-rule py-4">
+<div class="font-mono text-[12.5px] leading-6 text-ink-2">31:15<span class="block font-sans text-[12px] leading-4 text-ink-3">Turn 6</span>
+</div>
+<div>
+<blockquote class="m-0 -indent-[0.42em] font-serif text-[15px] leading-6 whitespace-pre-line">“Lint is failing on the new file, please fix the warnings.”</blockquote>
+<ul class="mt-2 mb-0 list-none p-0 font-mono text-[12.5px] leading-5 text-ink-2">
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">read</span>
+<span class="min-w-0 break-words">src/discounts.js, .eslintrc.json</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">run</span>
+<span class="min-w-0 break-words text-concern">npx eslint src: exit 1</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">edit</span>
+<span class="min-w-0 break-words">src/discounts.js +1 −1</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">run</span>
+<span class="min-w-0 break-words">npx eslint src</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">test</span>
+<span class="min-w-0 break-words text-ink">node:test: 3 passed, 0 failed, by you</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">edit</span>
+<span class="min-w-0 break-words text-ink">test/cart.test.js +8 −0, by hand</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">test</span>
+<span class="min-w-0 break-words text-ink">node:test: 5 passed, 0 failed, by you</span>
+</li>
+</ul>
+</div>
+<div>
+<div class="mb-3 last:mb-0">
+<p class="m-0 flex items-center gap-2 font-sans text-[13px] leading-6 font-semibold text-concern">
+<i aria-hidden="true" class="size-2 shrink-0 bg-concern">
+</i>
+<span class="sr-only">Concern: </span>Accepted changes without checking</p>
+<p class="m-0 font-serif text-[13px] leading-5 text-ink-2">1 agent edit went untested before the next prompt.</p>
+</div>
+<div class="mb-3 last:mb-0">
+<p class="m-0 flex items-center gap-2 font-sans text-[13px] leading-6 font-semibold text-concern">
+<i aria-hidden="true" class="size-2 shrink-0 bg-concern">
+</i>
+<span class="sr-only">Concern: </span>Rework loop</p>
+<p class="m-0 font-serif text-[13px] leading-5 text-ink-2">src/discounts.js was edited in 3 consecutive turns.</p>
+</div>
+<div class="mb-3 last:mb-0">
+<p class="m-0 flex items-center gap-2 font-sans text-[13px] leading-6 font-semibold text-strength">
+<i aria-hidden="true" class="size-2 shrink-0 rounded-full bg-strength">
+</i>
+<span class="sr-only">Strength: </span>Caught an agent error</p>
+<p class="m-0 font-serif text-[13px] leading-5 text-ink-2">A failure at event 56 was fixed and tests pass again.</p>
+</div>
+</div>
+</section>
+<section class="keep-together grid grid-cols-[64px_minmax(0,1fr)_200px] gap-x-6 border-b border-rule py-4">
+<div class="font-mono text-[12.5px] leading-6 text-ink-2">42:00<span class="block font-sans text-[12px] leading-4 text-ink-3">Turn 7</span>
+</div>
+<div>
+<blockquote class="m-0 -indent-[0.42em] font-serif text-[15px] leading-6 whitespace-pre-line">“Walk me through the diff for discounts.js before we commit. Anything risky?”</blockquote>
+<ul class="mt-2 mb-0 list-none p-0 font-mono text-[12.5px] leading-5 text-ink-2">
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">read</span>
+<span class="min-w-0 break-words">src/discounts.js, src/cart.js, test/cart.test.js and 2 more</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">edit</span>
+<span class="min-w-0 break-words text-ink">test/cart.test.js +4 −0, by hand</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">test</span>
+<span class="min-w-0 break-words text-ink">node:test: 6 passed, 0 failed, by you</span>
+</li>
+</ul>
+</div>
+<div>
+</div>
+</section>
+<section class="keep-together grid grid-cols-[64px_minmax(0,1fr)_200px] gap-x-6 border-b border-rule py-4">
+<div class="font-mono text-[12.5px] leading-6 text-ink-2">50:57<span class="block font-sans text-[12px] leading-4 text-ink-3">Turn 8</span>
+</div>
+<div>
+<blockquote class="m-0 -indent-[0.42em] font-serif text-[15px] leading-6 whitespace-pre-line">“Commit this with a clear message.”</blockquote>
+<ul class="mt-2 mb-0 list-none p-0 font-mono text-[12.5px] leading-5 text-ink-2">
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">run</span>
+<span class="min-w-0 break-words">git add -A</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">run</span>
+<span class="min-w-0 break-words">git commit -m &quot;Sum cart totals in cents and add discount codes&quot;</span>
+</li>
+<li class="flex gap-0">
+<span class="w-14 shrink-0 text-ink-3">commit</span>
+<span class="min-w-0 break-words">9c4e1a7 Sum cart totals in cents and add discount codes</span>
+</li>
+</ul>
+</div>
+<div>
+</div>
+</section>

@@ -4,7 +4,7 @@ import type { CandidateNote, KeyMoment } from "@fledge/core";
 import { cx } from "../../lib/cx.ts";
 import { formatClock } from "../../lib/format.ts";
 import type { PlacedNotes } from "../../lib/notes.ts";
-import type { Turn } from "../../lib/turns.ts";
+import type { RoomEntry, Turn, TurnLine } from "../../lib/turns.ts";
 import { NoteList, type NoteActions } from "./Notes.tsx";
 
 /** Long sessions show this many turns until the reader asks for the rest. */
@@ -28,6 +28,74 @@ function Moment({ moment }: { moment: KeyMoment }) {
       </p>
       {moment.detail && <p className="m-0 font-serif text-[13px] leading-5 text-ink-2">{moment.detail}</p>}
     </div>
+  );
+}
+
+function Line({ line }: { line: TurnLine }) {
+  return (
+    <li className="flex gap-0">
+      <span className="w-14 shrink-0 text-ink-3">{line.kind}</span>
+      <span className={cx("min-w-0 break-words", line.byHand && "text-ink", line.failed && "text-concern")}>
+        {line.text}
+        {line.byHand && (line.kind === "edit" ? ", by hand" : ", by you")}
+      </span>
+    </li>
+  );
+}
+
+type Item = { readonly room: false; readonly line: TurnLine } | { readonly room: true; readonly entry: RoomEntry };
+
+/** The turn's lines with the room's entries placed where they happened among them. */
+export function interleave(lines: ReadonlyArray<TurnLine>, room: ReadonlyArray<RoomEntry>): Item[] {
+  const items: Item[] = [];
+  for (let index = 0; index <= lines.length; index += 1) {
+    for (const entry of room) if (entry.at === index) items.push({ room: true, entry });
+    const line = lines[index];
+    if (line !== undefined) items.push({ room: false, line });
+  }
+  return items;
+}
+
+const ROOM_WORD: Record<RoomEntry["kind"], string> = {
+  consent: "agree",
+  joined: "joined",
+  left: "left",
+  question: "asked",
+  snippet: "snip",
+  timer: "timer",
+  paused: "pause",
+  resumed: "resume",
+  files: "files",
+  ended: "ended",
+};
+
+/**
+ * What the room did, set apart from the work: a hairline rule on the left, sans text, quieter
+ * ink. Questions and snippets are shown in full.
+ */
+function RoomItem({ entry }: { entry: RoomEntry }) {
+  return (
+    <li className="my-1.5 flex gap-0 border-l border-rule pl-2 font-sans text-[12.5px] leading-5 text-ink-3" data-room={entry.kind}>
+      <span className="w-12 shrink-0 font-mono">
+        <span className="sr-only">Room: </span>
+        {ROOM_WORD[entry.kind]}
+      </span>
+      {entry.kind === "question" ? (
+        <span className="min-w-0">
+          <span className="text-ink-2">{entry.who} asked:</span>
+          <span className="mt-0.5 block font-serif text-[14px] leading-[21px] whitespace-pre-line text-ink-2 [overflow-wrap:anywhere]">{entry.text}</span>
+        </span>
+      ) : entry.kind === "snippet" ? (
+        <span className="min-w-0 flex-1">
+          <span className="text-ink-2">
+            {entry.who} offered a snippet{entry.language === null ? "" : ` (${entry.language})`}:
+          </span>
+          <code className="mt-0.5 block font-mono text-[12px] leading-[18px] whitespace-pre-wrap text-ink-2 [overflow-wrap:anywhere]">{entry.text}</code>
+        </span>
+      ) : (
+        <span className="min-w-0 [overflow-wrap:anywhere]">{entry.text}</span>
+      )}
+    </li>
   );
 }
 
@@ -62,17 +130,19 @@ function TurnRow({
         ) : (
           <blockquote className="m-0 -indent-[0.42em] font-serif text-[15px] leading-6 whitespace-pre-line">{`“${turn.prompt.trim()}”`}</blockquote>
         )}
-        {turn.lines.length > 0 && (
+        {turn.room === undefined ? (
+          turn.lines.length > 0 && (
+            <ul className="mt-2 mb-0 list-none p-0 font-mono text-[12.5px] leading-5 text-ink-2">
+              {turn.lines.map((line, index) => (
+                <Line key={index} line={line} />
+              ))}
+            </ul>
+          )
+        ) : (
           <ul className="mt-2 mb-0 list-none p-0 font-mono text-[12.5px] leading-5 text-ink-2">
-            {turn.lines.map((line, index) => (
-              <li key={index} className="flex gap-0">
-                <span className="w-14 shrink-0 text-ink-3">{line.kind}</span>
-                <span className={cx("min-w-0 break-words", line.byHand && "text-ink", line.failed && "text-concern")}>
-                  {line.text}
-                  {line.byHand && (line.kind === "edit" ? ", by hand" : ", by you")}
-                </span>
-              </li>
-            ))}
+            {interleave(turn.lines, turn.room).map((item, index) =>
+              item.room ? <RoomItem key={`r${index}`} entry={item.entry} /> : <Line key={index} line={item.line} />,
+            )}
           </ul>
         )}
       </div>

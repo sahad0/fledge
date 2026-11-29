@@ -12,6 +12,7 @@ import {
   displayNameProblem,
   END_TITLES,
   endFacts,
+  fitCount,
   fileViewStatus,
   initialConsentScreen,
   joinCodeProblem,
@@ -197,5 +198,19 @@ describe("room events in the session feed", () => {
       ["file", "Dana Okafor opened .env (nothing sent)", "Room"],
       ["end", "Interview ended", "Room"],
     ]);
+  });
+});
+
+describe("fitting the roster into the room bar", () => {
+  const more = (hidden: number) => (hidden === 4 ? 60 : 70);
+  it("shows every name when all fit, otherwise whole names and the rest as a count", () => {
+    expect(fitCount([100, 120, 80, 150], 500, 12, more)).toBe(4);
+    expect(fitCount([100, 120, 80, 150], 406, 12, more)).toBe(3);
+    expect(fitCount([100, 120, 80, 150], 405, 12, more)).toBe(2);
+    // 100 + 12 + 120 + 12 + 70 = 314: two names and "and 2 more"
+    expect(fitCount([100, 120, 80, 150], 314, 12, more)).toBe(2);
+    expect(fitCount([100, 120, 80, 150], 313, 12, more)).toBe(1);
+    expect(fitCount([400, 120], 300, 12, more)).toBe(0);
+    expect(fitCount([], 0, 12, more)).toBe(0);
   });
 });
