@@ -315,7 +315,8 @@ pushes it on every change.
 - `POST /api/room/dismiss` → `RoomView` (phase `idle`). Clears an `ended` room, or stops waiting
   in `ending` for a certificate that has not come (the session stays, without a certificate).
 
-`RoomView` fields: `phase`; `service` (`origin`, `name` from the descriptor, `keysPinned`,
+`RoomView` fields: `phase`; `defaultService` (`FLEDGE_ROOM_SERVICE` as configured, or null, in every
+phase, so a join screen can show it); `service` (`origin`, `name` from the descriptor, `keysPinned`,
 `keysProblem`); `interviewId`, `participantId`, `displayName`; `company` (`{ name }`, all a
 waiting candidate learns); `serviceState` (the room's state as the service last said); `consent`
 (`{ descriptor, descriptorHash, receivedAt, refused, warnings }`); `roster` (`{ version,

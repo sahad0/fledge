@@ -185,3 +185,11 @@ export const ORDERS_FILES: FileMap = {
   "src/server.js": `import { listOrders } from "./orders.js";\n\nexport function handle(request, db) {\n  return listOrders(db);\n}\n`,
   "test/orders.test.js": `import test from "node:test";\nimport assert from "node:assert";\nimport { listOrders } from "../src/orders.js";\n\ntest("lists orders", () => {\n  assert.equal(listOrders({ orders: [1, 2, 3] }).length, 3);\n});\n`,
 };
+
+/** The workspace a mock interview room starts in. */
+export const INTERVIEW_FILES: FileMap = {
+  "fledge.task.json": JSON.stringify({ id: "interview-iv_sample", title: "Fix the refund rounding bug" }, null, 2) + "\n",
+  "package.json": JSON.stringify({ name: "refunds", type: "module", scripts: { test: "node --test" } }, null, 2) + "\n",
+  "src/refunds.js": `/** The amount to refund: a share of what was paid, in currency units. */\nexport function refund(paid, share) {\n  return Math.floor(paid * share * 100) / 100;\n}\n`,
+  "test/refunds.test.js": `import test from "node:test";\nimport assert from "node:assert";\nimport { refund } from "../src/refunds.js";\n\ntest("refunds half", () => {\n  assert.equal(refund(10, 0.5), 5);\n});\n`,
+};

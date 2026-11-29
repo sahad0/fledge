@@ -10,6 +10,8 @@ import {
   type InspectWorkspaceResponse,
   type Json,
   type Report,
+  type ReportTrust,
+  type RoomView,
   type ReportBundle,
   type SessionDetail,
   type Task,
@@ -22,9 +24,10 @@ import { NOTE_MAX_CHARS } from "../api/contract.ts";
 import { ApiError } from "../api/errors.ts";
 import type { SocketOpener } from "../api/socket.ts";
 import { checkMockChain, LogBuilder } from "./logBuilder.ts";
+import { MockRoom } from "./mockRoom.ts";
 import { MockTerminal } from "./mockTerminal.ts";
 import { PRACTICE_TASKS } from "./practice.ts";
-import { ORDERS_FILES } from "./sampleFiles.ts";
+import { INTERVIEW_FILES, ORDERS_FILES } from "./sampleFiles.ts";
 import { REFUND_CLAUDE_SCREEN, REFUND_CLAUDE_TERMINAL } from "./refundScenario.ts";
 import { MockStore, REFUND_SESSION_ID, type MockSession } from "./store.ts";
 
@@ -62,13 +65,22 @@ function folderProblem(path: string): InspectWorkspaceResponse["problem"] {
   return null;
 }
 
+const SELF_RECORDED: ReportTrust = {
+  level: "self-recorded",
+  reasons: ["Recorded on the candidate's own machine. No third party witnessed it."],
+  caveats: [],
+  failure: null,
+  signedBy: null,
+};
+
 /** The mock's report: the shared scoring code plus the fields the server fills in. */
-function reportFor(detail: SessionDetail, events: ReadonlyArray<FledgeEvent>, notes: ReadonlyArray<CandidateNote>): Report {
+function reportFor(detail: SessionDetail, events: ReadonlyArray<FledgeEvent>, notes: ReadonlyArray<CandidateNote>, trust: ReportTrust | null = null): Report {
   const scored = scoreSession(detail, events);
   return {
     ...scored,
-    // The mock has no live rooms, so every session is self-recorded, as the server says for one recorded outside a room.
-    trust: { level: "self-recorded", reasons: ["Recorded on the candidate's own machine. No third party witnessed it."], caveats: [], failure: null, signedBy: null },
+    // Self-recorded, as the server says for a session recorded outside a room; a mock room's session gets the room's trust.
+    trust: trust ?? SELF_RECORDED,
+    selfRecorded: (trust ?? SELF_RECORDED).level === "self-recorded",
     chain: { checked: events.length, firstBrokenSeq: null, reason: null },
     notes: [...notes],
     generatedAt: new Date().toISOString(),
@@ -146,8 +158,11 @@ function checkFolder(path: string): void {
   if (problem !== null) fail(problem.code, problem.message);
 }
 
+/** The mock client, plus the scripted room's dev controls. */
+export type MockClient = FledgeClient & { readonly mockRoom: MockRoom };
+
 /** The FledgeClient interface over in-memory sample data. Only bundled in mock mode. */
-export function createMockClient(): FledgeClient {
+export function createMockClient(): MockClient {
   const store = new MockStore();
   const terminals = new Map<string, MockTerminal>();
   /** Practice workspaces made in this page, with the task each was copied from. */
@@ -161,6 +176,75 @@ export function createMockClient(): FledgeClient {
     new MockTerminal(store, REFUND_SESSION_ID, "shell", "c47d19e2-shell", 1, undefined, "unavailable"),
   ];
   for (const terminal of seeded) terminals.set(terminal.info.id, terminal);
+
+  // The scripted interview room records into a session of its own, made when the candidate agrees.
+  let interviews = 0;
+  const room = new MockRoom({
+    startSession(descriptor) {
+      interviews += 1;
+      const id = crypto.randomUUID();
+      const workspaceRoot = `C:\\Users\\you\\Fledge\\practice\\interview-acme-robotics-${interviews}`;
+      const task: Task = {
+        id: `interview-${descriptor.interviewId}`,
+        title: descriptor.task.title,
+        instructions: descriptor.task.summary ?? descriptor.task.title,
+        summary: descriptor.task.summary,
+        kind: null,
+        difficulty: null,
+        stack: null,
+        checklist: [],
+        testCommand: null,
+        timeLimitMinutes: descriptor.task.timeLimitMinutes,
+      };
+      const log = new LogBuilder(id, Date.now());
+      const title = `${descriptor.company.name}: ${descriptor.task.title}`;
+      log.push("session.start", "system", null, { title, workspaceRoot, provider: null, model: null, task: task as unknown as Json, headSha: "1nt3rv1" });
+      const files = { ...INTERVIEW_FILES };
+      store.sessions.set(id, {
+        detail: {
+          id,
+          title,
+          workspaceRoot,
+          workspaceName: workspaceRoot.split("\\").at(-1)!,
+          provider: null,
+          model: null,
+          createdAt: new Date().toISOString(),
+          firstActivityAt: null,
+          endedAt: null,
+          status: "recording",
+          eventCount: 1,
+          lastSeq: 0,
+          hasGap: false,
+          startHeadSha: "1nt3rv1",
+          taskId: task.id,
+          taskTitle: task.title,
+          task,
+          branch: "main",
+        },
+        log,
+        before: { ...files },
+        files,
+        changedBy: new Map(),
+        lastChanged: new Map(),
+        notes: [],
+      });
+      return { id, workspaceRoot };
+    },
+    append: (id, type, data) => store.append(id, type, "room", null, data),
+    lastSeq: (id) => store.sessions.get(id)?.log.events.at(-1)?.seq ?? -1,
+    endSession(id, reason) {
+      const mock = store.sessions.get(id);
+      if (mock === undefined || mock.detail.status === "ended") return;
+      for (const terminal of terminals.values()) if (terminal.info.sessionId === id) terminal.kill();
+      const end = store.append(id, "session.end", "system", null, { reason });
+      mock.detail = { ...mock.detail, status: "ended", endedAt: end.ts };
+    },
+    onEvent: (listener) => store.subscribe((event) => listener(event.session)),
+  });
+  const roomCall = async (call: () => Promise<RoomView>) => {
+    await latency();
+    return call();
+  };
 
   const session = (id: string): MockSession => store.sessions.get(id) ?? fail("session_not_found", `No session ${id}.`, 404);
   const recording = (id: string): MockSession => {
@@ -222,6 +306,22 @@ export function createMockClient(): FledgeClient {
     };
   };
 
+  const roomSocket = (): SocketOpener => (handlers) => {
+    let unsubscribe = () => {};
+    const timer = setTimeout(() => {
+      handlers.onOpen();
+      handlers.onMessage(JSON.stringify({ type: "room", room: room.view() }));
+      unsubscribe = room.subscribe((view) => handlers.onMessage(JSON.stringify({ type: "room", room: view })));
+    }, 40);
+    return {
+      send: () => {},
+      close: () => {
+        clearTimeout(timer);
+        unsubscribe();
+      },
+    };
+  };
+
   return {
     mode: "mock",
 
@@ -269,6 +369,12 @@ export function createMockClient(): FledgeClient {
       await wait(500);
       const mock = session(id);
       if (mock.detail.status === "ended") return mock.detail;
+      // Ending a live room's session is leaving the room, as on the server.
+      const current = room.view();
+      if (current.session?.id === id && (current.phase === "live" || current.phase === "paused")) {
+        await room.leave();
+        return session(id).detail;
+      }
       for (const terminal of terminals.values()) if (terminal.info.sessionId === id) terminal.kill();
       const end = store.append(id, "session.end", "system", null, { reason: "user" });
       mock.detail = { ...mock.detail, status: "ended", endedAt: end.ts };
@@ -288,7 +394,7 @@ export function createMockClient(): FledgeClient {
     async getReport(id) {
       await wait(400);
       const mock = session(id);
-      return reportFor(mock.detail, mock.log.events, mock.notes);
+      return reportFor(mock.detail, mock.log.events, mock.notes, room.trustFor(id));
     },
     async inspectWorkspace(path) {
       await latency();
@@ -363,7 +469,7 @@ export function createMockClient(): FledgeClient {
         exportedAt: new Date().toISOString(),
         session: mock.detail,
         events,
-        report: reportFor(mock.detail, events, mock.notes),
+        report: reportFor(mock.detail, events, mock.notes, room.trustFor(id)),
         notes: [...mock.notes],
         headHash: events.at(-1)?.hash ?? null,
       };
@@ -468,5 +574,15 @@ export function createMockClient(): FledgeClient {
     },
     eventSocket,
     terminalSocket,
+    getRoom: () => roomCall(async () => room.view()),
+    joinRoom: (request) => roomCall(() => room.join(request)),
+    consentRoom: (hash) => roomCall(() => room.consent(hash)),
+    declineRoom: () => roomCall(() => room.decline()),
+    pauseRoom: () => roomCall(() => room.pause()),
+    resumeRoom: () => roomCall(() => room.resume()),
+    leaveRoom: () => roomCall(() => room.leave()),
+    dismissRoom: () => roomCall(() => room.dismiss()),
+    roomSocket,
+    mockRoom: room,
   };
 }

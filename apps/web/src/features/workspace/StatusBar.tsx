@@ -19,7 +19,20 @@ function LastTest({ event }: { event: FledgeEvent | null }) {
 }
 
 /** The 24px monospace strip at the bottom. The branch is the one checked out when the session started. */
-export function StatusBar({ count, lastTest, unsaved, branch }: { count: number; lastTest: FledgeEvent | null; unsaved: number; branch: string | null }) {
+export function StatusBar({
+  count,
+  lastTest,
+  unsaved,
+  branch,
+  sharing = "local",
+}: {
+  count: number;
+  lastTest: FledgeEvent | null;
+  unsaved: number;
+  branch: string | null;
+  /** Where the log goes: this machine only, or a live interview room. */
+  sharing?: "local" | "live" | "paused";
+}) {
   return (
     <footer className="flex h-6 shrink-0 items-center gap-6 overflow-hidden border-t border-line bg-panel px-4 font-mono text-[11.5px] whitespace-nowrap text-fg-2">
       {branch && (
@@ -31,7 +44,7 @@ export function StatusBar({ count, lastTest, unsaved, branch }: { count: number;
       )}
       <span>{plural(count, "event")} recorded</span>
       <LastTest event={lastTest} />
-      <span>local only</span>
+      <span>{sharing === "local" ? "local only" : sharing === "live" ? "shared live" : "sharing paused"}</span>
       <span className="flex-1" />
       {unsaved > 0 && <span>{plural(unsaved, "unsaved file")}</span>}
     </footer>

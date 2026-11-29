@@ -186,7 +186,7 @@ export class RoomEngine extends EventEmitter<{ change: [RoomView] }> {
   // Public actions ---------------------------------------------------------------------------
 
   view(): RoomView {
-    return buildView(this.#room, this.#host.store);
+    return buildView(this.#room, this.#host.store, this.#defaultService);
   }
 
   /** The session the active room records into, if any; it cannot be ended or deleted behind the room's back. */
@@ -1193,11 +1193,12 @@ function batches(events: ReadonlyArray<FledgeEvent>): FledgeEvent[][] {
   return out;
 }
 
-function buildView(room: Room | null, store: Store): RoomView {
+function buildView(room: Room | null, store: Store, defaultService: string | null): RoomView {
   const updatedAt = now();
   if (room === null) {
     return {
       phase: "idle",
+      defaultService,
       service: null,
       interviewId: null,
       participantId: null,
@@ -1226,6 +1227,7 @@ function buildView(room: Room | null, store: Store): RoomView {
   const lastSeq = session?.lastSeq ?? null;
   return {
     phase: room.phase,
+    defaultService,
     service: { origin: room.origin, name: room.serviceName, keysPinned: keyIds.length > 0 && keyIds.every((id) => pinned.has(id)), keysProblem: room.keysProblem },
     interviewId: room.join?.interviewId ?? null,
     participantId: room.join?.participantId ?? null,

@@ -32,7 +32,13 @@ function actorOf(event: FledgeEvent): FeedActor {
 }
 
 const ACTOR_LABEL = (event: FledgeEvent, actor: FeedActor) =>
-  actor === "human" ? "You" : actor === "agent" ? agentName(event.provider) : "Fledge";
+  actor === "human" ? "You" : actor === "agent" ? agentName(event.provider) : event.source === "room" ? "Room" : "Fledge";
+
+/** The display name in a room event's `from`, `by` or `participant`. */
+const personName = (value: Json | undefined): string => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return "Someone";
+  return str(value.displayName) ?? "Someone";
+};
 
 /** One row per event worth showing; plain tool results are folded into their calls and skipped. */
 export function feedRow(event: FledgeEvent, waiting = false): FeedRow | null {
@@ -86,8 +92,27 @@ export function feedRow(event: FledgeEvent, waiting = false): FeedRow | null {
     }
     case "git.commit":
       return row("commit", `${str(data.sha)?.slice(0, 7) ?? ""} ${str(data.message) ?? ""}`.trim());
+    case "room.joined":
+      return row("room", `Agreed to share with ${str(data.service) ?? "the rooms service"}`);
+    case "room.participant":
+      return row(data.change === "left" ? "left" : "joined", personName(data.participant));
+    case "room.question":
+      return row("asked", `${personName(data.from)}: ${str(data.text) ?? ""}`);
+    case "room.snippet":
+      return row("snip", `${personName(data.from)}: ${str(data.text) ?? ""}`);
+    case "room.timer":
+      return row("timer", str(data.endsAt) === null ? `${personName(data.from)} cleared the timer` : `${personName(data.from)} set the timer`);
+    case "room.paused":
+      return row("pause", "Sharing paused");
+    case "room.resumed":
+      return row("resume", "Sharing resumed");
+    case "room.file_viewed": {
+      const what = data.view === "tree" ? "listed your files" : `opened ${str(data.path) ?? "a file"}`;
+      return row("file", `${personName(data.by)} ${what}${data.status === "ok" ? "" : " (nothing sent)"}`);
+    }
+    case "room.ended":
+      return row("end", "Interview ended");
     default:
-      // Live room events (room.*) get feed rows when the room UI exists.
       return null;
   }
 }

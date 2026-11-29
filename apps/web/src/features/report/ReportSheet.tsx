@@ -8,10 +8,11 @@ import { agentLabel } from "../../lib/agents.ts";
 import { cx } from "../../lib/cx.ts";
 import { formatDate, formatDuration, msBetween, plural, workspaceLabel } from "../../lib/format.ts";
 import { placeNotes } from "../../lib/notes.ts";
-import { BAND_LABELS, evidenceOf, firstUnverifiedTurn, formatMetricValue, headline, measuredSkills } from "../../lib/report.ts";
+import { BAND_LABELS, evidenceOf, firstUnverifiedTurn, formatMetricValue, headline, measuredSkills, trustLabel, trustOf } from "../../lib/report.ts";
 import { groupTurns } from "../../lib/turns.ts";
 import { NoteList, type NoteActions } from "./Notes.tsx";
 import { Transcript } from "./Transcript.tsx";
+import { TrustSection } from "./Trust.tsx";
 
 export interface ChainResult {
   readonly checked: number;
@@ -33,6 +34,7 @@ function Meta({ report, chain, eventCount }: { report: Report; chain: ChainResul
   const durationMs =
     durationMetric?.value != null ? durationMetric.value * 1000 : msBetween(session.createdAt, session.endedAt ?? report.generatedAt);
   const broken = chain.firstBrokenSeq;
+  const trust = trustLabel(trustOf(report));
   const item = "after:mx-2 after:text-ink-3 after:content-['·'] last:after:content-none";
   return (
     <div className="font-mono text-[12px] leading-5 text-ink-2">
@@ -47,7 +49,7 @@ function Meta({ report, chain, eventCount }: { report: Report; chain: ChainResul
           {agentLabel(session.provider)}
           {session.model ? `, ${session.model}` : ""}
         </span>
-        <span className={item}>self-recorded</span>
+        <span className={cx(item, trust.tone === "concern" && "text-concern")}>{trust.text}</span>
         {broken === null ? (
           <span className={cx(item, "text-strength")}>log verified, {plural(chain.checked || eventCount, "event")}</span>
         ) : (
@@ -258,6 +260,8 @@ export function ReportSheet({
         )}
         <Measurements metrics={report.metrics} />
       </Section>
+
+      <TrustSection trust={trustOf(report)} />
 
       <footer className="mt-12 border-t border-ink pt-3 text-[12.5px] leading-5 text-ink-2">
         <p className="m-0">Scoring version {report.scoringVersion}. Uncalibrated: use it to guide a conversation with the candidate, not as a cutoff.</p>

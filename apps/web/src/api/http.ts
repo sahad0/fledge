@@ -41,7 +41,7 @@ export function createHttpClient(token: string, onUnauthorized: () => void): Fle
     }
     if (!response.ok) {
       if (response.status === 401) onUnauthorized();
-      if (isErrorBody(json)) throw new ApiError(knownCode(json.error.code), json.error.message, response.status);
+      if (isErrorBody(json)) throw new ApiError(knownCode(json.error.code), json.error.message, response.status, json.error.details);
       throw new ApiError(response.status === 401 ? "unauthorized" : "internal", `Request failed (${response.status}).`, response.status);
     }
     return json as T;
@@ -81,5 +81,14 @@ export function createHttpClient(token: string, onUnauthorized: () => void): Fle
     killTerminal: (id, terminalId) => request("DELETE", `${session(id)}/terminals/${enc(terminalId)}`),
     eventSocket: (id, afterSeq) => browserSocket(`/ws/sessions/${enc(id)}/events?afterSeq=${afterSeq}`, protocols),
     terminalSocket: (terminalId) => browserSocket(`/ws/terminals/${enc(terminalId)}`, protocols),
+    getRoom: () => request("GET", "/api/room"),
+    joinRoom: (body) => request("POST", "/api/room/join", body),
+    consentRoom: (descriptorHash) => request("POST", "/api/room/consent", { descriptorHash }),
+    declineRoom: (reason = null) => request("POST", "/api/room/decline", { reason }),
+    pauseRoom: () => request("POST", "/api/room/pause"),
+    resumeRoom: () => request("POST", "/api/room/resume"),
+    leaveRoom: (reason = null) => request("POST", "/api/room/leave", { reason }),
+    dismissRoom: () => request("POST", "/api/room/dismiss"),
+    roomSocket: () => browserSocket("/ws/room", protocols),
   };
 }

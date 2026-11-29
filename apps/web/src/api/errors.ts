@@ -3,9 +3,12 @@ import type { ApiErrorCode } from "@fledge/core";
 export class ApiError extends Error {
   readonly code: ApiErrorCode | "network";
   readonly status: number;
+  /** The error body's `details`, such as `retryAfterMs` on `room_rate_limited`. */
+  readonly details: unknown;
 
-  constructor(code: ApiErrorCode | "network", message: string, status: number) {
+  constructor(code: ApiErrorCode | "network", message: string, status: number, details?: unknown) {
     super(message);
+    this.details = details;
     this.name = "ApiError";
     this.code = code;
     this.status = status;

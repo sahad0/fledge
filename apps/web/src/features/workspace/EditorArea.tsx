@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { FileChange, Task } from "@fledge/core";
 
 import { panelId, tabId, Tabs, type TabItem } from "../../components/ui/Tabs.tsx";
@@ -8,11 +9,13 @@ import { isDirty, type useOpenFiles } from "./useOpenFiles.ts";
 
 /** Not a valid workspace path, so it never collides with a file tab. */
 export const TASK_TAB = ":task";
+/** The live interview room's tab, shown only in a room's session. */
+export const ROOM_TAB = ":interview";
 const PREFIX = "editor";
 
 type OpenFiles = ReturnType<typeof useOpenFiles>;
 
-/** The centre pane: the Task tab, then one tab per open file. */
+/** The centre pane: the Interview tab in a live room, the Task tab, then one tab per open file. */
 export function EditorArea({
   openFiles,
   active,
@@ -21,6 +24,7 @@ export function EditorArea({
   changes,
   task,
   title,
+  roomTab,
 }: {
   openFiles: OpenFiles;
   active: string;
@@ -29,8 +33,25 @@ export function EditorArea({
   changes: ReadonlyArray<FileChange>;
   task: Task | null;
   title: string;
+  /** The live room's panel and how many new questions and snippets it holds. */
+  roomTab?: { readonly content: ReactNode; readonly unread: number };
 }) {
   const tabs: TabItem[] = [
+    ...(roomTab === undefined
+      ? []
+      : [
+          {
+            id: ROOM_TAB,
+            name: "Interview",
+            label: "Interview",
+            badge:
+              roomTab.unread > 0 ? (
+                <span className="font-mono text-[11px] text-warn" aria-label={`${roomTab.unread} new`}>
+                  {roomTab.unread} new
+                </span>
+              ) : undefined,
+          },
+        ]),
     { id: TASK_TAB, name: "Task", label: "Task" },
     ...openFiles.files.map((file) => ({
       id: file.path,
@@ -54,6 +75,17 @@ export function EditorArea({
       >
         <TaskDoc task={task} title={title} />
       </div>
+      {roomTab !== undefined && (
+        <div
+          role="tabpanel"
+          id={panelId(PREFIX, ROOM_TAB)}
+          aria-labelledby={tabId(PREFIX, ROOM_TAB)}
+          hidden={current !== ROOM_TAB}
+          className="min-h-0 flex-1 overflow-y-auto"
+        >
+          {roomTab.content}
+        </div>
+      )}
       {/* Every open file stays mounted so switching tabs keeps its undo history and scroll. */}
       {openFiles.files.map((file, index) => (
         <div

@@ -58,7 +58,7 @@ describe("a whole interview against a fake rooms service", () => {
   });
 
   it("contacts nothing until a join, then refuses bad codes and services before sending anything", async () => {
-    expect((await t.api("GET", "/api/room")).json.phase).toBe("idle");
+    expect((await t.api("GET", "/api/room")).json).toMatchObject({ phase: "idle", defaultService: null });
     expect(fake.joinRequests).toEqual([]);
     expect(fake.keyRequests).toEqual([]);
     expect((await t.api("POST", "/api/room/join", { code: "nope", displayName: "Sam Rivera", service: fake.origin })).json.error.code).toBe("room_code_malformed");
@@ -485,7 +485,8 @@ describe("rooms and the network", () => {
     }) as typeof fetch;
     const t = await startTestServer({ roomService: "https://rooms.example.com" }, { room: { ...ROOM_OPTIONS, fetch: spy } });
     try {
-      expect((await t.api("GET", "/api/room")).json.phase).toBe("idle");
+      // The join screen can show the configured service; knowing it contacts nothing.
+      expect((await t.api("GET", "/api/room")).json).toMatchObject({ phase: "idle", defaultService: "https://rooms.example.com" });
       const practice = (await t.api("POST", "/api/tasks/library/cart-totals/workspaces")).json.workspaceRoot as string;
       const session = (await t.api("POST", "/api/sessions", { workspaceRoot: practice })).json;
       await t.api("PUT", `/api/sessions/${session.id}/files/content`, { path: "a.js", content: "1\n" });

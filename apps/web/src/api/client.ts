@@ -18,6 +18,8 @@ import type {
   PracticeWorkspaceResponse,
   Report,
   ReportBundle,
+  RoomJoinRequest,
+  RoomView,
   SessionDetail,
   TaskLibraryResponse,
   TerminalInfo,
@@ -79,4 +81,20 @@ export interface FledgeClient {
   eventSocket(id: string, afterSeq: number): SocketOpener;
   /** /ws/terminals/:terminalId; messages are TerminalServerMessage JSON. */
   terminalSocket(terminalId: string): SocketOpener;
+
+  // Live interview rooms (docs/api.md, "Live interview rooms"). Every call answers the whole room.
+  getRoom(): Promise<RoomView>;
+  /** Contacts the service named here (or the server's default) and nothing else. */
+  joinRoom(request: RoomJoinRequest): Promise<RoomView>;
+  /** The hash of the descriptor the screen showed. */
+  consentRoom(descriptorHash: string): Promise<RoomView>;
+  declineRoom(reason?: string | null): Promise<RoomView>;
+  pauseRoom(): Promise<RoomView>;
+  resumeRoom(): Promise<RoomView>;
+  /** Leaves the waiting room, or ends the interview for everyone once admitted. */
+  leaveRoom(reason?: string | null): Promise<RoomView>;
+  /** Clears an ended room, or stops waiting for a certificate. */
+  dismissRoom(): Promise<RoomView>;
+  /** /ws/room; messages are RoomStreamMessage JSON, the whole view each time. */
+  roomSocket(): SocketOpener;
 }

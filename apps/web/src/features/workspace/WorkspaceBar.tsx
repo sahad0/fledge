@@ -47,6 +47,8 @@ export function WorkspaceBar({
   testsRunning,
   onRunTests,
   onFinish,
+  onLeaveRoom,
+  roomTimer = false,
 }: {
   session: SessionDetail;
   brandWidth: number;
@@ -54,6 +56,10 @@ export function WorkspaceBar({
   testsRunning: boolean;
   onRunTests: () => void;
   onFinish: () => void;
+  /** Set in a live interview room: leaving replaces Finish, since it ends the interview for everyone. */
+  onLeaveRoom?: (() => void) | undefined;
+  /** The interviewer set a timer, shown in the room bar; the task's own countdown would only compete with it. */
+  roomTimer?: boolean;
 }) {
   const task = session.task;
   const noTests = task === null ? "This session has no task file, so there is no test command." : task.testCommand === null ? "The task does not define a test command." : null;
@@ -72,7 +78,7 @@ export function WorkspaceBar({
         </>
       }
     >
-      <Clocks startedAt={session.createdAt} limitMinutes={task?.timeLimitMinutes ?? null} streamStatus={streamStatus} />
+      <Clocks startedAt={session.createdAt} limitMinutes={roomTimer ? null : (task?.timeLimitMinutes ?? null)} streamStatus={streamStatus} />
       <span aria-hidden="true" className="h-4 w-px bg-line" />
       {noTests === null ? (
         <Button onClick={onRunTests} disabled={testsRunning}>
@@ -87,9 +93,13 @@ export function WorkspaceBar({
           )}
         </Tooltip>
       )}
-      <Button variant="primary" onClick={onFinish}>
-        Finish
-      </Button>
+      {onLeaveRoom ? (
+        <Button onClick={onLeaveRoom}>Leave interview</Button>
+      ) : (
+        <Button variant="primary" onClick={onFinish}>
+          Finish
+        </Button>
+      )}
     </TopBar>
   );
 }

@@ -4,16 +4,24 @@ import { useClient } from "../../api/context.tsx";
 import { ErrorState, LoadingState } from "../../components/ui/States.tsx";
 import { TopBar } from "../../components/ui/TopBar.tsx";
 import { useAsync } from "../../hooks/useAsync.ts";
+import { useRoom } from "../room/RoomContext.tsx";
 import { Workspace } from "./Workspace.tsx";
 
-/** /sessions/:id — the live workspace. An ended session goes to its report instead. */
+/**
+ * /sessions/:id — the live workspace. An ended session goes to its report instead, or to the
+ * interview page while its room is still waiting for the certificate.
+ */
 export default function WorkspacePage() {
   const { id = "" } = useParams();
   const client = useClient();
   const { state, reload } = useAsync(() => client.getSession(id), [client, id]);
+  const room = useRoom().view;
 
   if (state.status === "success") {
-    if (state.data.status === "ended") return <Navigate to={`/sessions/${encodeURIComponent(id)}/report`} replace />;
+    if (state.data.status === "ended") {
+      const ending = room?.session?.id === id && room.phase === "ending";
+      return <Navigate to={ending ? "/interview" : `/sessions/${encodeURIComponent(id)}/report`} replace />;
+    }
     return <Workspace key={state.data.id} session={state.data} />;
   }
   return (

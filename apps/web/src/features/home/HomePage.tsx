@@ -5,6 +5,7 @@ import { useClient } from "../../api/context.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/States.tsx";
 import { TopBar } from "../../components/ui/TopBar.tsx";
 import { useAsync } from "../../hooks/useAsync.ts";
+import { JoinInterview } from "../room/JoinInterview.tsx";
 import { DeleteSessionDialog } from "./DeleteSessionDialog.tsx";
 import { NewSession } from "./NewSession.tsx";
 import { OpenSharedReport } from "./OpenSharedReport.tsx";
@@ -29,6 +30,7 @@ export function HomePage() {
             <OpenSharedReport />
           </div>
           <NewSession provider={provider} onProviderChange={setProvider} />
+          <JoinInterview mock={client.mode === "mock"} />
           <PracticeTasks provider={provider} />
           <section aria-labelledby="recent-heading" className="mt-10">
             <h2 id="recent-heading" className="m-0 text-[13px] leading-5 font-semibold">

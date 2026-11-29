@@ -593,6 +593,11 @@ export interface RoomErrorView {
 /** GET /api/room, and every push on /ws/room. One room at a time. */
 export interface RoomView {
   readonly phase: RoomPhase;
+  /**
+   * The service a join uses when it names none (`FLEDGE_ROOM_SERVICE`), so a join screen can show
+   * it; null when unset. Present in every phase. Knowing it contacts nothing.
+   */
+  readonly defaultService: string | null;
   /** The service joined through; `keysPinned` says whether this copy of Fledge knows its witness keys. */
   readonly service: {
     readonly origin: string;

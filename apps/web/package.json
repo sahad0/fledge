@@ -12,7 +12,8 @@
     "build:mock": "vite build --mode mock --outDir dist-mock",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "room:e2e": "node scripts/room-e2e.ts"
   },
   "dependencies": {
     "@codemirror/lang-javascript": "^6.2.5",
@@ -36,6 +37,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "playwright-core": "^1.65.1",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.0"
   }

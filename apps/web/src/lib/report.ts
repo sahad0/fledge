@@ -1,4 +1,4 @@
-import type { Band, BundleVerification, EvidenceCheck, Metric, Report, SkillScore } from "@fledge/core";
+import type { Band, BundleVerification, EvidenceCheck, Metric, Report, ReportTrust, SkillScore } from "@fledge/core";
 
 import { formatDuration, plural } from "./format.ts";
 
@@ -132,4 +132,46 @@ export function downloadJson(fileName: string, value: unknown): void {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/** A report saved before `trust` existed counts as self-recorded, as every such log was. */
+export function trustOf(report: { readonly trust?: ReportTrust | undefined }): ReportTrust {
+  return (
+    report.trust ?? {
+      level: "self-recorded",
+      reasons: ["Recorded on the candidate's own machine. No third party witnessed it."],
+      caveats: [],
+      failure: null,
+      signedBy: null,
+    }
+  );
+}
+
+/** The trust level in a few words, for the report's meta line, and whether it needs attention. */
+export function trustLabel(trust: ReportTrust): { readonly text: string; readonly tone: "plain" | "concern" } {
+  if (trust.failure !== null) return { text: "self-recorded, witness check failed", tone: "concern" };
+  switch (trust.level) {
+    case "self-recorded":
+      return { text: "self-recorded", tone: "plain" };
+    case "witnessed":
+      return { text: `witnessed by ${trust.signedBy?.service ?? "a rooms service"}`, tone: "plain" };
+    case "witnessed-unknown-service":
+      return { text: "signed by a service Fledge does not know", tone: "concern" };
+    case "hosted":
+      return { text: `hosted by ${trust.signedBy?.service ?? "a rooms service"}`, tone: "plain" };
+  }
+}
+
+/** The heading of the report's trust section. */
+export function trustTitle(trust: ReportTrust): string {
+  switch (trust.level) {
+    case "self-recorded":
+      return "Self-recorded";
+    case "witnessed":
+      return `Witnessed by ${trust.signedBy?.service ?? "a rooms service"}`;
+    case "witnessed-unknown-service":
+      return "Witnessed by a service Fledge does not know";
+    case "hosted":
+      return `Hosted by ${trust.signedBy?.service ?? "a rooms service"}`;
+  }
 }
