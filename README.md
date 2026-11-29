@@ -25,7 +25,36 @@ company.
    through, and the full timeline. Add your own notes, then print it or export it if someone
    asked for it.
 
+## Install the desktop app
+
+The desktop app is Fledge in its own window. It needs no Node.js, no pnpm and no copy of this
+repository. You still need Git, and an agent CLI such as Claude Code if you want to record one.
+The practice tasks are small Node.js projects, so running their tests needs Node.js.
+
+There are no published releases yet. Get an installer in one of two ways:
+
+- Build it yourself from this repository with `pnpm desktop:dist` (see
+  [CONTRIBUTING.md](CONTRIBUTING.md)). It is written to `apps/desktop/dist/release`.
+- Or take it from a run of the **Desktop** workflow on GitHub (Actions, then the run's artifacts).
+
+**Windows.** Run `Fledge-Setup-<version>.exe`. It installs for your user only, needs no admin
+rights, and adds Fledge to the Start menu and the desktop. The installer is not signed yet, so
+Windows SmartScreen warns that it comes from an unknown publisher. Choose **More info**, then
+**Run anyway**. To remove Fledge, use Settings, Apps. Your recorded sessions in `~/.fledge` are
+kept; delete that folder yourself if you want them gone.
+
+**macOS and Linux.** The workflow also builds a `.dmg` and an AppImage. They are not signed or
+notarized and have not been tried by hand yet. On macOS, open the app with right-click, **Open**
+the first time. On Linux, make the AppImage executable (`chmod +x`) and run it.
+
+The app starts Fledge on port 4317, or the next free port if that one is taken (for example by
+`pnpm start`). Closing the window stops Fledge the same way Ctrl+C does: terminals end and the
+database is closed cleanly. Opening Fledge again while it runs brings the open window to the
+front.
+
 ## Quick start
+
+To run Fledge from source instead of installing it:
 
 Requirements:
 

@@ -51,7 +51,9 @@ export interface StartTerminal {
 function makeSpawnHelperExecutable(): void {
   if (process.platform === "win32") return;
   try {
-    const root = dirname(dirname(createRequire(import.meta.url).resolve("node-pty")));
+    // In the packaged desktop app node-pty resolves inside app.asar, but its native files are
+    // unpacked next to it, where node-pty itself looks for the helper.
+    const root = unpackedPath(dirname(dirname(createRequire(import.meta.url).resolve("node-pty"))));
     const helpers = [
       join(root, "build", "Release", "spawn-helper"),
       join(root, "prebuilds", `${process.platform}-${process.arch}`, "spawn-helper"),
@@ -62,6 +64,19 @@ function makeSpawnHelperExecutable(): void {
   }
 }
 makeSpawnHelperExecutable();
+
+/** The real location of a file Electron packaging moved out of `app.asar` (a no-op elsewhere). */
+export function unpackedPath(path: string): string {
+  return path.replace(/([\\/])app\.asar(?=[\\/]|$)/, "$1app.asar.unpacked");
+}
+
+/**
+ * node-pty on Windows can throw from its own agent while closing a terminal that already exited.
+ * Such an error must not take the recording server down with it.
+ */
+export function isTerminalCloseError(error: unknown): error is Error {
+  return error instanceof Error && error.stack?.includes("windowsPtyAgent") === true;
+}
 
 /** How long a shell has to report its first prompt before its tab counts as not recorded. */
 export const CAPTURE_READY_MS = 20_000;

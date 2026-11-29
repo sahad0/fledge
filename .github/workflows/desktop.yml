@@ -1,0 +1,70 @@
+name: Desktop
+
+# Builds the desktop app installers on Windows, macOS and Linux and keeps them as artifacts of
+# the run. Started by hand only ("Run workflow"): macOS minutes cost ten times as much on a
+# private repo. Nothing is signed, published or released.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build on ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            files: apps/desktop/dist/release/*.exe
+          - name: macOS
+            os: macos-latest
+            files: apps/desktop/dist/release/*.dmg
+          - name: Linux
+            os: ubuntu-latest
+            files: apps/desktop/dist/release/*.AppImage
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # Electron and the installer tools electron-builder downloads, kept between runs.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the installer
+        run: pnpm desktop:dist
+        env:
+          # No signing certificate: do not search the keychain for one.
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fledge-desktop-${{ runner.os }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 14

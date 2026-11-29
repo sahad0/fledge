@@ -14,9 +14,11 @@
     "start": "node scripts/start.ts",
     "dev:server": "pnpm --filter @fledge/server dev",
     "dev:web": "pnpm --filter @fledge/web dev",
-    "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit && pnpm --filter @fledge/web typecheck",
-    "demo:task": "node scripts/create-demo-workspace.ts"
+    "test": "vitest run && pnpm --filter @fledge/desktop test",
+    "typecheck": "tsc -p tsconfig.json --noEmit && pnpm --filter @fledge/web typecheck && pnpm --filter @fledge/desktop typecheck",
+    "demo:task": "node scripts/create-demo-workspace.ts",
+    "desktop:dev": "pnpm --filter @fledge/desktop dev",
+    "desktop:dist": "pnpm --filter @fledge/desktop dist"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

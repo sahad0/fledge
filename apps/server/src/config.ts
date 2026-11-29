@@ -30,9 +30,20 @@ function argValue(argv: ReadonlyArray<string>, name: string): string | undefined
   return index >= 0 ? argv[index + 1] : undefined;
 }
 
+/**
+ * Where a host that ships Fledge differently (the desktop app) keeps its files. Unset fields
+ * default to their places in this repository.
+ */
+export interface ConfigLocations {
+  readonly webDist?: string | null;
+  readonly tasksDir?: string;
+  readonly version?: string;
+}
+
 export function configFromEnv(
   env: NodeJS.ProcessEnv = process.env,
   argv: ReadonlyArray<string> = process.argv.slice(2),
+  locations: ConfigLocations = {},
 ): ServerConfig {
   const port = Number(argValue(argv, "--port") ?? env.FLEDGE_PORT ?? DEFAULT_PORT);
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
@@ -49,10 +60,10 @@ export function configFromEnv(
     uiOrigin,
     extraOrigins: [...DEV_ORIGINS, ...extra, ...(uiOrigin === null ? [] : [uiOrigin])],
     mcpToken: env.FLEDGE_MCP_TOKEN?.trim() || null,
-    webDist: resolve(import.meta.dirname, "../../web/dist"),
-    tasksDir: resolve(import.meta.dirname, "../../../examples/tasks"),
+    webDist: locations.webDist !== undefined ? locations.webDist : resolve(import.meta.dirname, "../../web/dist"),
+    tasksDir: locations.tasksDir ?? resolve(import.meta.dirname, "../../../examples/tasks"),
     practiceDir: resolve(env.FLEDGE_PRACTICE_DIR ?? join(homedir(), "Fledge", "practice")),
-    version: "0.0.0",
+    version: locations.version ?? "0.0.0",
   };
 }
 

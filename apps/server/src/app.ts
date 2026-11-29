@@ -32,6 +32,8 @@ export interface RunningServer {
 export interface StartOptions {
   /** How many ports after `config.port` to try when it is taken; 0 tries only that one. */
   readonly portFallback?: number;
+  /** When every port tried is taken, let the system pick a free one instead of failing. */
+  readonly anyFreePort?: boolean;
 }
 
 const LAUNCH_CODE_MS = 2 * 60 * 1000;
@@ -85,6 +87,7 @@ export async function startServer(config: ServerConfig, options: StartOptions = 
     if (candidate > 65535) break;
     listening = await listen(server, candidate);
   }
+  if (!listening && config.port !== 0 && options.anyFreePort === true) listening = await listen(server, 0);
   if (!listening) {
     terminals.killAll();
     await mcp.close();

@@ -5,6 +5,14 @@ packages:
 # pnpm blocks dependency install scripts by default; these need a native build or prebuilt binary.
 allowBuilds:
   node-pty: true
+  # Electron's install script downloads its ~100 MB binary. Skipped here so `pnpm install` stays
+  # light (CI never starts Electron); `pnpm desktop:dev` downloads it the first time it is needed,
+  # and electron-builder fetches its own copy for `pnpm desktop:dist`.
+  electron: false
+  # esbuild's install script only double-checks its platform binary, which pnpm already installs.
+  esbuild: false
+  # Pulled in by electron-builder for Squirrel installers, which Fledge does not build.
+  electron-winstaller: false
 
 minimumReleaseAgeExclude:
   - lucide-react@1.83.0

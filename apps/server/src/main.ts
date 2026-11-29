@@ -4,6 +4,7 @@
 import { startServer } from "./app.ts";
 import { configFromEnv } from "./config.ts";
 import { openUi } from "./launcher.ts";
+import { isTerminalCloseError } from "./terminals.ts";
 
 /** Ports tried after the first one when it is taken. */
 const PORT_FALLBACK = 20;
@@ -17,7 +18,7 @@ if (process.execArgv.some((flag) => flag.startsWith("--watch"))) {
 
 // A terminal that fails to close must not take the recording server down with it.
 process.on("uncaughtException", (error) => {
-  if (error instanceof Error && error.stack?.includes("windowsPtyAgent") === true) {
+  if (isTerminalCloseError(error)) {
     console.error(`A terminal did not close cleanly: ${error.message}`);
     return;
   }

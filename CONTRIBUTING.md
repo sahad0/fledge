@@ -31,10 +31,35 @@ pnpm demo:task ../demo    # a git repository with a practice task, to open as a 
 Set `FLEDGE_HOME` to a scratch folder while developing, so test sessions do not mix with your
 own. Do not run the server under `node --watch`; closing a terminal would crash it.
 
+## The desktop app
+
+`apps/desktop` wraps the same server and UI in an Electron window. Electron's main process
+starts the server from `apps/server` and shows the UI through the usual one-use launch link.
+There is no second copy of the server's logic: change the server, not the desktop app.
+
+```sh
+pnpm desktop:dev          # build what is stale, then run the app from the repository
+pnpm desktop:dist         # build the installer for this system into apps/desktop/dist/release
+```
+
+The first `pnpm desktop:dev` downloads Electron (about 100 MB). `pnpm install` skips that
+download on purpose, so CI and contributors who never run the app do not pay for it. Set
+`FLEDGE_HOME` (and `FLEDGE_PRACTICE_DIR`) to scratch folders here too: with `FLEDGE_HOME` set,
+the app also keeps its window size and browser profile there, so a test run never touches your
+installed copy. Ctrl+C in the terminal, or closing the window, shuts the app down cleanly.
+
+`pnpm desktop:dist` bundles the main process and the whole server into one JavaScript file with
+esbuild, so the app never runs TypeScript. `node-pty` is the one native module; it is copied in
+next to the bundle and kept outside `app.asar`. On Windows this builds an NSIS installer that
+installs for the current user only. macOS (`.dmg`) and Linux (AppImage) builds run in the
+**Desktop** workflow, which you start by hand from the Actions tab. Nothing is signed or
+published. To change the app icon, edit the mark in `apps/desktop/scripts/icons.ts` and run
+`pnpm --filter @fledge/desktop icons`.
+
 ## Run the tests
 
 ```sh
-pnpm test                         # core and server (Vitest)
+pnpm test                         # core, server and desktop app (Vitest)
 pnpm --filter @fledge/web test    # the web app
 pnpm typecheck
 ```
@@ -49,6 +74,7 @@ task with `npm test` inside its folder; see [docs/tasks.md](docs/tasks.md).
 | `packages/core` | Event schema (`events.ts`), task file (`task.ts`), secret stripping (`hygiene.ts`), path replacement and secret file names (`paths.ts`), test and commit detection (`detectors.ts`), scoring (`analysis/`), report and API types. No Node-only code except `node.ts`. |
 | `apps/server` | The local server: HTTP and WebSocket API, recording (`recorder.ts`, `claude.ts`, and `shellIntegration.ts` for shell tabs), terminals, the event store, MCP, practice tasks and report files. |
 | `apps/web` | The interface (React and Vite). `src/mock` runs it without a server. |
+| `apps/desktop` | The Electron desktop app and its installer build. |
 | `scripts` | `start.ts` (`pnpm start`) and the demo workspace script. |
 | `examples/tasks` | Practice tasks. |
 | `design/v2` | The visual design and its rules. |
