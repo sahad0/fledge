@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import type { FledgeEvent, TerminalInfo } from "@fledge/core";
@@ -116,6 +116,7 @@ describe.each(shells)("commands typed in a $name tab", ({ file, flavor }) => {
   let sessionId: string;
   let shellBefore: string | undefined;
   let histBefore: string | undefined;
+  let histFileBefore: string | undefined;
   beforeAll(async () => {
     shellBefore = process.env.FLEDGE_SHELL;
     histBefore = process.env.HISTCONTROL;
@@ -125,6 +126,11 @@ describe.each(shells)("commands typed in a $name tab", ({ file, flavor }) => {
     // Ubuntu's system zshrc runs compinit, which stops to ask about folder permissions on CI machines.
     process.env.skip_global_compinit = "1";
     t = await startTestServer();
+    // A history file from an earlier day. bash loads it after its startup file has run; its last
+    // command was not typed in this tab and must never be recorded.
+    histFileBefore = process.env.HISTFILE;
+    process.env.HISTFILE = join(t.dir, "old-history");
+    writeFileSync(process.env.HISTFILE, "echo typed-on-another-day\n");
     sessionId = (await t.api("POST", "/api/sessions", { workspaceRoot: await demoWorkspace(t.dir) })).json.id;
   });
   afterAll(async () => {
@@ -132,6 +138,8 @@ describe.each(shells)("commands typed in a $name tab", ({ file, flavor }) => {
     else process.env.FLEDGE_SHELL = shellBefore;
     if (histBefore === undefined) delete process.env.HISTCONTROL;
     else process.env.HISTCONTROL = histBefore;
+    if (histFileBefore === undefined) delete process.env.HISTFILE;
+    else process.env.HISTFILE = histFileBefore;
     await t?.cleanup();
   });
 
@@ -206,6 +214,7 @@ describe.each(shells)("commands typed in a $name tab", ({ file, flavor }) => {
       expect(String(run!.data.output)).toMatch(/fail \d/);
     }
     expect(last).toMatchObject({ data: { command: passingLine, exitCode: 0, failed: false } });
+    expect(log.some((event) => JSON.stringify(event.data).includes("typed-on-another-day"))).toBe(false);
     const testRuns = log.filter((event) => event.type === "test.run");
     expect(testRuns).toHaveLength(2);
     expect(testRuns[0]).toMatchObject({ source: "user", data: { origin: "user", ok: false, runner: "node", terminalId: terminal.id } });

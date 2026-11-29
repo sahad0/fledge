@@ -80,13 +80,19 @@ HISTCONTROL=
 __fledge_entry='^[[:space:]]*([0-9]+)[* ] (.*)$'
 __fledge_last=0
 __fledge_kept=
-[[ "$(HISTTIMEFORMAT= builtin history 1)" =~ $__fledge_entry ]] && { __fledge_last="\${BASH_REMATCH[1]}"; __fledge_kept="\${BASH_REMATCH[2]}"; }
+__fledge_started=
 __fledge_prompt() {
   local code=$? num cmd drop=
   if [[ "$(HISTTIMEFORMAT= builtin history 1)" =~ $__fledge_entry ]]; then
     num="\${BASH_REMATCH[1]}"
     cmd="\${BASH_REMATCH[2]}"
-    if [ "$num" != "$__fledge_last" ]; then
+    if [ -z "$__fledge_started" ]; then
+      # The first prompt. bash loads the history file after this file has run, so only now can
+      # the last entry be seen: a command from an earlier day, which was not typed here and must
+      # never be reported.
+      __fledge_last="$num"
+      __fledge_kept="$cmd"
+    elif [ "$num" != "$__fledge_last" ]; then
       __fledge_mark "D;$code;$(printf '%s' "$cmd" | base64 | tr -d '\\n')"
       case "$__fledge_histcontrol" in
         *ignorespace*|*ignoreboth*) case "$cmd" in ' '*) drop=1 ;; esac ;;
@@ -103,6 +109,7 @@ __fledge_prompt() {
       fi
     fi
   fi
+  __fledge_started=1
   __fledge_mark A
   return $code
 }
