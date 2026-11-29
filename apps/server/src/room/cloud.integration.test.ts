@@ -187,6 +187,16 @@ describe.skipIf(CLOUD_DIR === undefined)("a whole interview against the real fle
       timeout: 120_000,
     });
     expect(created.status, `${created.stdout}\n${created.stderr}`).toBe(0);
+    // The service creates interviews only for verified companies. Verify this one the way an
+    // operator would by hand, so the candidate's consent request carries a real statement.
+    const orgId = /\borg_[A-Za-z0-9]+/.exec(created.stdout)?.[0];
+    expect(orgId, created.stdout).toBeDefined();
+    const verified = spawnSync(
+      UV,
+      ["run", "--no-sync", "fledge-cloud", "verify-org", "--org", orgId!, "--domain", "acme-robotics.example", "--reason", "integration test"],
+      { cwd: CLOUD_DIR, env, encoding: "utf8", timeout: 120_000 },
+    );
+    expect(verified.status, `${verified.stdout}\n${verified.stderr}`).toBe(0);
     service = spawn(UV, ["run", "--no-sync", "fledge-cloud", "serve", "--port", String(port)], { cwd: CLOUD_DIR, env, stdio: ["ignore", "pipe", "pipe"] });
     service.stdout!.on("data", (chunk) => (serviceLog += String(chunk)));
     service.stderr!.on("data", (chunk) => (serviceLog += String(chunk)));
@@ -258,6 +268,10 @@ describe.skipIf(CLOUD_DIR === undefined)("a whole interview against the real fle
     expect(asked.consent!.refused, asked.consent!.refused ?? "").toBeNull();
     expect(asked.consent!.descriptor!.service.origin).toBe(origin.replace("http://", "https://"));
     expect(asked.consent!.descriptor!.participants.map((p) => p.displayName)).toEqual(["Sam Rivera", "Dana Okafor"]);
+    expect(asked.consent!.descriptor!.company).toMatchObject({
+      name: "Acme Robotics Ltd",
+      verification: { status: "verified", method: "manual", domain: "acme-robotics.example" },
+    });
     // Nothing of a session yet: there is none.
     expect(interviewer.feed()).toEqual([]);
 
