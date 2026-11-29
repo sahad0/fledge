@@ -48,6 +48,21 @@ download on purpose, so CI and contributors who never run the app do not pay for
 the app also keeps its window size and browser profile there, so a test run never touches your
 installed copy. Ctrl+C in the terminal, or closing the window, shuts the app down cleanly.
 
+To drive the app from a script (Playwright, or the DevTools protocol), start it with
+`--remote-debugging-port=<port>`. `pnpm desktop:dev` always accepts it. A packaged build ignores
+it, and `--remote-debugging-pipe`, because any program on the computer could then control the
+window. For an automated test of a packaged build, set `FLEDGE_DESKTOP_ALLOW_REMOTE_DEBUGGING=1`
+in that run's environment only:
+
+```powershell
+$env:FLEDGE_HOME = "$env:TEMP\fledge-test"; $env:FLEDGE_DESKTOP_ALLOW_REMOTE_DEBUGGING = "1"
+& apps\desktop\dist\release\win-unpacked\Fledge.exe --remote-debugging-port=9333
+```
+
+The window has no permissions except writing to the clipboard from Fledge's own pages, which the
+copy buttons need. Reading the clipboard, notifications, camera, microphone and the rest are
+denied.
+
 `pnpm desktop:dist` bundles the main process and the whole server into one JavaScript file with
 esbuild, so the app never runs TypeScript. `node-pty` is the one native module; it is copied in
 next to the bundle and kept outside `app.asar`. On Windows this builds an NSIS installer that

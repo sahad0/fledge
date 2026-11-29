@@ -11,7 +11,14 @@ import { isTerminalCloseError } from "../../server/src/terminals.ts";
 import { APP_ID } from "./identity.ts";
 import { installMenu } from "./menu.ts";
 import { appLocations, profileDir } from "./paths.ts";
-import { externalUrl, isAllowedRequest, isAppUrl } from "./security.ts";
+import {
+  externalUrl,
+  isAllowedPermission,
+  isAllowedRequest,
+  isAppUrl,
+  REMOTE_DEBUGGING_SWITCHES,
+  remoteDebuggingAllowed,
+} from "./security.ts";
 import { loadWindowState, MIN_SIZE, placeWindow, saveWindowState, stateFrom } from "./windowState.ts";
 
 /** Ports tried after 4317 (or FLEDGE_PORT) before any free port, as `pnpm start` does. */
@@ -39,6 +46,11 @@ process.on("uncaughtException", (error) => {
   dialog.showErrorBox("Fledge stopped", `Fledge hit an error it cannot recover from:\n\n${message(error)}`);
   app.exit(1);
 });
+
+// Chromium reads these when it starts its DevTools server, which is after this script runs.
+if (!remoteDebuggingAllowed(app.isPackaged, process.env)) {
+  for (const name of REMOTE_DEBUGGING_SWITCHES) app.commandLine.removeSwitch(name);
+}
 
 const profile = profileDir(process.env);
 if (profile !== null) app.setPath("userData", profile);
@@ -81,11 +93,18 @@ async function start(): Promise<void> {
   createWindow(server);
 }
 
-/** No permissions, no requests to anything but the local server, no navigation away from it. */
+/**
+ * No permissions but clipboard writes from the app itself, no requests to anything but the local
+ * server, no navigation away from it.
+ */
 function lockDown(origin: string): void {
   const ses = session.defaultSession;
-  ses.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-  ses.setPermissionCheckHandler(() => false);
+  ses.setPermissionRequestHandler((_contents, permission, callback, details) =>
+    callback(isAllowedPermission(permission, details.requestingUrl, origin)),
+  );
+  ses.setPermissionCheckHandler((_contents, permission, requestingOrigin) =>
+    isAllowedPermission(permission, requestingOrigin, origin),
+  );
   ses.setDevicePermissionHandler(() => false);
   ses.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !isAllowedRequest(details.url, origin) }));
 

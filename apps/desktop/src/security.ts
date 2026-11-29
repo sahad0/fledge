@@ -25,6 +25,28 @@ export function externalUrl(url: string, origin: string): string | null {
   return parsed.href;
 }
 
+/**
+ * The one permission the window gets: writing to the clipboard (Electron's name for
+ * `navigator.clipboard.writeText`), and only for pages of the local server, so copy buttons
+ * work. Reading the clipboard, and everything else (camera, microphone, notifications, ...), is
+ * denied. `requester` is the requesting page's URL or origin; unknown or empty means no.
+ */
+export function isAllowedPermission(permission: string, requester: string | undefined, origin: string): boolean {
+  return permission === "clipboard-sanitized-write" && requester !== undefined && isAppUrl(requester, origin);
+}
+
+/**
+ * The packaged app ignores Chromium's remote debugging switches, which would let any local
+ * program drive the window (and read its token), unless the variable below is set to 1 for an
+ * automated test of the packaged build. `pnpm desktop:dev` always allows them.
+ */
+export const REMOTE_DEBUGGING_ENV = "FLEDGE_DESKTOP_ALLOW_REMOTE_DEBUGGING";
+export const REMOTE_DEBUGGING_SWITCHES = ["remote-debugging-port", "remote-debugging-pipe"] as const;
+
+export function remoteDebuggingAllowed(packaged: boolean, env: NodeJS.ProcessEnv): boolean {
+  return !packaged || env[REMOTE_DEBUGGING_ENV] === "1";
+}
+
 const IN_MEMORY_SCHEMES = new Set(["data:", "blob:", "devtools:", "about:"]);
 
 /**
