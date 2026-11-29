@@ -9,7 +9,9 @@ import { hashConsent, type ConsentDescriptor } from "./consent.ts";
 import { ed25519PublicKey, eventHash, eventHashInput, sha256HexAsync, toBase64Url, toHex, utf8, witnessKeyId } from "./crypto.ts";
 import { generateJoinCode, normalizeJoinCode } from "./joinCode.ts";
 import { WitnessLedger } from "./ledger.ts";
-import { assessTrust } from "./trust.ts";
+import { redactSecrets, sanitizeData, truncateText } from "../hygiene.ts";
+import { checkDescriptorSanitizing } from "./sanitizing.ts";
+import { assessTrust, type TrustLevel } from "./trust.ts";
 import {
   receiptHash,
   signCertificate,
@@ -270,7 +272,7 @@ export interface TamperCase {
     readonly ok: boolean;
     readonly code: string | null;
     readonly seq: number | null;
-    readonly level: "self-recorded" | "witnessed" | "hosted";
+    readonly level: TrustLevel;
     readonly lateSeqs?: ReadonlyArray<number>;
     readonly unwitnessedSeqs?: ReadonlyArray<number>;
   };
@@ -545,7 +547,69 @@ export async function buildTestVectors(): Promise<Record<string, unknown>> {
   const endWitness = await witness({ events, steps: normalSteps(12), consentHash, signer: signer(key) });
   await add({ name: "unwitnessed_session_end", description: "Only session.end, written after the room closed, is unwitnessed.", events, witness: endWitness, expected: { ok: true, level: "witnessed", unwitnessedSeqs: [12] } });
 
+  // hygiene.json: event sanitising (redaction and the 16 KB cut), and descriptors it would change.
+  const fake = (prefix: string, length: number) => (prefix + "aB3dE5fG7hJ9kL1mN2pQ4rS6tU8vW0xY2zA4cD6eF8gH0jK2").slice(0, length);
+  const textCases: [string, string][] = [
+    ["ordinary text is left alone", "Fix the refund rounding; keep the API. Café, 中文."],
+    ["a private key block", "before\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\nabc\n-----END RSA PRIVATE KEY-----\nafter"],
+    ["a private key block with no end runs to the end of the text, final newline included", "key: -----BEGIN PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n"],
+    ["a Bearer authorization value", "Authorization: Bearer abcdefghijklmnop123"],
+    ["Basic, any letter case", "authorization: basic dXNlcjpwYXNzd29yZDEy"],
+    ["sk- keys, including sk-ant- and sk-proj-", `${fake("sk-ant-", 31)} and ${fake("sk-proj-", 30)} and ${fake("sk-", 25)}`],
+    ["GitHub tokens", `${fake("ghp_", 40)} ${fake("github_pat_", 45)}`],
+    ["AWS access key ids", "AKIAABCDEFGHIJKLMNOP and ASIAABCDEFGHIJKLMNOP"],
+    ["Slack tokens", "xoxb-1234567890-abcdef"],
+    ["Google API keys", fake("AIza", 39)],
+    ["Stripe-style keys", `${fake("sk_live_", 24)} ${fake("pk_test_", 24)}`],
+    ["assignments with a long value containing a digit", `api_key = "abc123def456ghi" PASSWORD: hunter2hunter2x9 x.secret_token='zz9zz9zz9zz9'`],
+    ["assignments too short, or without a digit, stay", "token=short1 secret=abcdefghijklmnop password: correcthorsebattery"],
+    ["word boundaries are ASCII: a letter like é before a key is not a word character", "éAKIAABCDEFGHIJKLMNOP"],
+    ["\\s is JavaScript's: no-break space counts as space", `Bearer${ch(0xa0)}abcdefghijklmnop123`],
+    ["a line separator ends an assignment's value", `password=abc123def456${ch(0x2028)}tail`],
+    ["case folding is ASCII only: long s is not s", `${ch(0x17f)}ecret=abc123def456ghi`],
+    ["the 16 KB cut counts UTF-16 code units", "a".repeat(16 * 1024 + 1)],
+    ["the cut may split a surrogate pair, leaving a lone surrogate", `${"a".repeat(16 * 1024 - 1)}${ch(0x1f600)}`],
+    ["redaction happens before the cut", `${"a".repeat(16 * 1024 - 10)} token=abc123def456ghi`],
+  ];
+  const hygieneTexts = textCases.map(([name, text]) => {
+    const sanitized = (sanitizeData({ text }) as { text: string }).text;
+    if (sanitized !== truncateText(redactSecrets(text))) throw new Error(`hygiene case ${name}: sanitizeData disagrees with redact then cut`);
+    return { name, text, sanitized, unchanged: sanitized === text };
+  });
+  const hygieneDescriptors = [
+    ["the interview in the other vectors survives", consent],
+    [
+      "a token in the task summary would be redacted",
+      consentDescriptor(key.keyId, { task: { title: "Rotate the API key", summary: "The old one was api_key=abc123def456ghi; replace it.", timeLimitMinutes: 30 } }),
+    ],
+    [
+      "a key-shaped display name would be redacted",
+      consentDescriptor(key.keyId, {
+        participants: [
+          { id: "p_cand", role: "candidate", displayName: "Sam Rivera" },
+          { id: "p_int1", role: "interviewer", displayName: fake("sk-ant-", 31) },
+        ],
+      }),
+    ],
+    [
+      "Bearer in the agent policy would be redacted",
+      consentDescriptor(key.keyId, { agentPolicy: { summary: "Use the agent with Bearer abcdefghijklmnop123 as its token.", allowed: ["claude"] } }),
+    ],
+  ] as const;
+  const hygieneVector = {
+    description:
+      "Event sanitising, which runs on every event before it is hashed. texts: sanitize(text) gives sanitized (secret redaction, then the 16 KB cut, which counts UTF-16 code units). descriptors: a consent descriptor survives when sanitising every string value in it changes nothing; changed lists the dotted paths that would change. Path scrubbing also applies in the app but depends on the candidate's machine, so it is not covered here.",
+    patterns:
+      "JavaScript regular expressions without the u flag: \\b, \\d and case folding are ASCII-only, while \\s is Unicode whitespace (including U+00A0, U+2028 and U+FEFF), and $ without the m flag matches only at the very end. Python: compile with re.ASCII and write \\s as an explicit class, and use \\Z for $. See packages/core/src/hygiene.ts.",
+    texts: hygieneTexts,
+    descriptors: hygieneDescriptors.map(([name, descriptor]) => {
+      const check = checkDescriptorSanitizing(descriptor);
+      return { name, descriptor, survives: check.ok, changed: check.changed };
+    }),
+  };
+
   return {
+    "hygiene.json": hygieneVector,
     "canonical-json.json": { description: "Canonical JSON: parse inputJson, canonicalise, and compare with canonical, its UTF-8 bytes (hex) and their sha256.", cases: canonicalCases },
     "event-chain.json": chainVector,
     "consent.json": { description: "Consent descriptor hashes: sha256 hex of the UTF-8 canonical JSON of the descriptor.", cases: consentCases },

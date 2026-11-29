@@ -5,5 +5,8 @@ export * from "./crypto.ts";
 export * from "./joinCode.ts";
 export * from "./ledger.ts";
 export * from "./messages.ts";
+export * from "./origin.ts";
+export * from "./pinnedKeys.ts";
+export * from "./sanitizing.ts";
 export * from "./trust.ts";
 export * from "./witness.ts";

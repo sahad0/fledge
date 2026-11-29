@@ -1,14 +1,21 @@
 // Reports and report bundles: building a report from a log, and checking a bundle someone sent.
 import {
+  assessTrust,
   canonicalJson,
+  PINNED_WITNESS_KEYS,
   ReportBundleInput,
+  reportTrust,
+  SELF_RECORDED_REASON,
   scoreSession,
   type CandidateNote,
   type ScoredSession,
   type FledgeEvent,
   type InspectBundleResponse,
   type Report,
+  type ReportTrust,
   type SessionDetail,
+  type UnpinnedService,
+  type WitnessPublicKey,
 } from "@fledge/core";
 import { findChainBreak, hashEvent } from "@fledge/core/node";
 
@@ -17,6 +24,14 @@ import { toSummary } from "./store.ts";
 
 export const brokenChainReason = (seq: number) =>
   `Event ${seq} was changed, removed or reordered after it was recorded, so the log cannot be trusted and this report gives no score.`;
+
+/** The keys a report's trust is checked with: pinned ones, and services the user joined through. */
+export interface TrustKeys {
+  readonly pinned: ReadonlyArray<WitnessPublicKey>;
+  readonly unpinned: ReadonlyArray<UnpinnedService>;
+}
+
+export const PINNED_ONLY: TrustKeys = { pinned: PINNED_WITNESS_KEYS, unpinned: [] };
 
 /** Scores computed from a log that failed verification are not given out anywhere. */
 function withholdScores(scored: ScoredSession): ScoredSession {
@@ -28,15 +43,50 @@ function withholdScores(scored: ScoredSession): ScoredSession {
   };
 }
 
-export function buildReport(
+/** The trust level for a log and its witness section (undefined when it has none). */
+export async function trustFor(
+  events: ReadonlyArray<FledgeEvent>,
+  witness: unknown,
+  keys: TrustKeys,
+  chainBreak: number | null,
+): Promise<ReportTrust> {
+  if (chainBreak !== null) {
+    return {
+      level: "self-recorded",
+      reasons: [`The log fails its tamper check at event ${chainBreak}, so nothing about it can be vouched for.`],
+      caveats: [],
+      failure: null,
+      signedBy: null,
+    };
+  }
+  if (witness === undefined || witness === null) {
+    // What assessTrust says for a log without a witness; the chain was already checked above.
+    return { level: "self-recorded", reasons: [SELF_RECORDED_REASON], caveats: [], failure: null, signedBy: null };
+  }
+  return reportTrust(await assessTrust({ events, witness, trustedKeys: keys.pinned, unpinnedServices: keys.unpinned }));
+}
+
+export interface ReportOptions {
+  /** The session's witness section; undefined for a session recorded outside a room. */
+  readonly witness?: unknown;
+  readonly keys?: TrustKeys;
+  readonly chainBreak?: number | null;
+  readonly scored?: ScoredSession;
+}
+
+export async function buildReport(
   session: SessionDetail,
   events: ReadonlyArray<FledgeEvent>,
   notes: ReadonlyArray<CandidateNote>,
-  chainBreak: number | null = findChainBreak(events),
-  scored: ScoredSession = scoreSession(toSummary(session), events),
-): Report {
+  options: ReportOptions = {},
+): Promise<Report> {
+  const chainBreak = options.chainBreak === undefined ? findChainBreak(events) : options.chainBreak;
+  const scored = options.scored ?? scoreSession(toSummary(session), events);
+  const trust = await trustFor(events, options.witness, options.keys ?? PINNED_ONLY, chainBreak);
   return {
     ...(chainBreak === null ? scored : withholdScores(scored)),
+    selfRecorded: trust.level === "self-recorded",
+    trust,
     chain: {
       checked: events.length,
       firstBrokenSeq: chainBreak,
@@ -57,10 +107,10 @@ function scoredParts(report: Record<string, unknown>): string {
 
 /**
  * Checks a bundle without storing anything: re-hashes its events (all of the bundled session,
- * seqs from 0, each linked to the previous hash), checks the head hash, and recomputes the report
- * with this copy's scoring code.
+ * seqs from 0, each linked to the previous hash), checks the head hash, recomputes the report
+ * with this copy's scoring code, and checks a witness section with the keys this copy trusts.
  */
-export function inspectBundle(body: unknown): InspectBundleResponse {
+export async function inspectBundle(body: unknown, keys: TrustKeys = PINNED_ONLY): Promise<InspectBundleResponse> {
   const parsed = ReportBundleInput.safeParse(body);
   if (!parsed.success) {
     throw new ApiError(400, "invalid_bundle", "This file is not a Fledge report bundle.", parsed.error.issues);
@@ -90,7 +140,7 @@ export function inspectBundle(body: unknown): InspectBundleResponse {
 
   const notes: CandidateNote[] = bundle.notes;
   const scored = scoreSession(toSummary(session), events);
-  const report = buildReport(session, events, notes, firstBrokenSeq, scored);
+  const report = await buildReport(session, events, notes, { chainBreak: firstBrokenSeq, scored, witness: bundle.witness, keys });
   // "Do the bundled numbers follow from the bundled events?" A bundled report made from a log that
   // was already broken has its scores withheld, so compare it with the withheld version; any other
   // is compared with the scores the events produce, so a broken chain alone does not decide it.

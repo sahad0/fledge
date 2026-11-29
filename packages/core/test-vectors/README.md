@@ -15,10 +15,11 @@ sign anything real with them.**
 | `join-codes.json` | `valid`: normalising `input` gives `code`. `rejected`: normalising `input` fails with `reason` (`length`, `prefix` or `character`). `generated`: six random bytes (`randomBytesHex`) give `code`. |
 | `test-keys.json` | Two Ed25519 key pairs: the 32-byte private seed (`seedHex`), the public key (base64url) and the key id. `record` is the key as it appears in a published key set. |
 | `witness.json` | The log from `event-chain.json` witnessed with test key 1. For each receipt, the signed bytes (`signingInput`, as text) and the receipt hash. Signing `signingInput` with test key 1 must give exactly `receipt.sig` (Ed25519 is deterministic). Same for the certificate. `bundleWitness` is the bundle section. |
+| `hygiene.json` | Event sanitising, which the app runs on every event before hashing. `texts`: sanitising `text` (secret redaction, then the 16 KB cut counted in UTF-16 code units) gives `sanitized`. `descriptors`: whether a consent descriptor comes out of sanitising unchanged (`survives`) and, if not, the dotted paths that change. The app refuses a descriptor that does not survive, because `room.joined` records it; the service should refuse to create such an interview. `patterns` explains the JavaScript regular expression details a Python port must copy. Path scrubbing is machine-specific and not covered. |
 | `tamper.json` | Cases built from that interview. In each, `events` and `witness` are the case's own, or `baseEvents` and `baseWitness` when they say `"base"`. Run verification with `trustedKeys` (or the case's own `trustedKeys`) and compare the first failure with `expected.code` and `expected.seq` (both null when `expected.ok`). When ok, `lateSeqs` and `unwitnessedSeqs` list late and unwitnessed events. `expected.level` is the trust level the app derives; the service does not need to compute it. |
 
 The service implements the witnessing side: canonical JSON, event hashes, consent hashes, join
-codes, receipt and certificate signing. Running `verifyWitness` over `tamper.json` is the best check
+codes, receipt and certificate signing, and the descriptor check in `hygiene.json`. Running `verifyWitness` over `tamper.json` is the best check
 that your receipts and certificates are what verifiers expect.
 
 ## Regenerating

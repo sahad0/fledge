@@ -21,6 +21,12 @@ export interface ServerConfig {
   /** Parent of the practice workspaces Fledge creates; nothing else is written there. */
   readonly practiceDir: string;
   readonly version: string;
+  /**
+   * The live rooms service to join interviews through (`FLEDGE_ROOM_SERVICE`, an origin). Null by
+   * default: then a join must name its service, and nothing about rooms contacts any host until
+   * the user starts a join.
+   */
+  readonly roomService: string | null;
 }
 
 const DEV_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"];
@@ -64,6 +70,7 @@ export function configFromEnv(
     tasksDir: locations.tasksDir ?? resolve(import.meta.dirname, "../../../examples/tasks"),
     practiceDir: resolve(env.FLEDGE_PRACTICE_DIR ?? join(homedir(), "Fledge", "practice")),
     version: locations.version ?? "0.0.0",
+    roomService: env.FLEDGE_ROOM_SERVICE?.trim() || null,
   };
 }
 

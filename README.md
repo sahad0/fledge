@@ -78,21 +78,26 @@ Fledge records the session's prompts, the agent's tool calls and replies, file e
 and by you, commands run by the agent or typed in Fledge's shell tabs, test runs and commits.
 Obvious secrets are stripped, files with secret-looking names (such as `.env`) never have their
 content kept, and your folder paths are replaced with `<workspace>` and `~`. Everything stays in
-`~/.fledge` on your machine; Fledge itself sends nothing anywhere. You can delete one ended
-session or everything from the app.
+`~/.fledge` on your machine. Fledge sends nothing anywhere unless you join a live interview with a
+code and agree to share that one session; [docs/privacy.md](docs/privacy.md) says exactly what is
+sent then. You can delete one ended session or everything from the app.
 
 It never uses your webcam or microphone, never logs keystrokes and never captures your screen.
 Details, file locations and how to delete data: [docs/privacy.md](docs/privacy.md).
 
 ## Running an interview with it
 
-The free version has no shared rooms. For a live interview the candidate shares the Fledge window
-in an ordinary video call. Afterwards they export a report file, and the interviewer opens it in
-their own copy of Fledge, which re-checks the log and recomputes the scores. See
-[docs/interviews.md](docs/interviews.md), including the advice on fairness.
+Without a live room, the candidate shares the Fledge window in an ordinary video call. Afterwards
+they export a report file, and the interviewer opens it in their own copy of Fledge, which
+re-checks the log and recomputes the scores. See [docs/interviews.md](docs/interviews.md),
+including the advice on fairness.
 
-A paid version for companies, with live shared rooms, company-sponsored agent access and hosted
-workspaces, is planned. It does not exist yet, and the free version will stay free and local.
+A paid version for companies adds live rooms: the candidate joins with a code, agrees to what is
+shared, and a rooms service relays the log to the interviewers and witnesses it
+([docs/room-protocol.md](docs/room-protocol.md)). Fledge's side of joining a room is built and
+reachable through its local API, but the room screens are not, and there is no public rooms
+service yet. Company-sponsored agent access and hosted workspaces are planned. The free version
+will stay free and local.
 
 ## How scoring works
 

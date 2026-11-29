@@ -1,8 +1,10 @@
 # Live room protocol and witnessed log (v1)
 
-Status: specification for Fledge for Teams. Nothing here is built into the app or a server yet.
-The reference code is in [`packages/core/src/room/`](../packages/core/src/room) and the
-cross-language test vectors are in [`packages/core/test-vectors/`](../packages/core/test-vectors).
+Status: specification for Fledge for Teams. The candidate's side is built into the Fledge server
+(`apps/server/src/room/`, local API in [api.md](api.md#live-interview-rooms)); the rooms service is
+a separate project. The room screens are not built yet. The reference code is in
+[`packages/core/src/room/`](../packages/core/src/room) and the cross-language test vectors are in
+[`packages/core/test-vectors/`](../packages/core/test-vectors).
 If this page and the vectors disagree, the vectors are right and this page has a bug. If this page
 and the TypeScript disagree on anything the vectors do not cover, raise it; do not guess.
 
@@ -58,9 +60,11 @@ this page assumes the service gives each staff browser a room token.
    file, or read anything outside the workspace. The candidate app accepts only the 15 message types
    listed in [7.3](#73-service-to-candidate) and refuses every other type, including types it does
    not know. A snippet is text the candidate may copy; the app never applies it.
-2. **No hidden participants.** The candidate always sees the full roster. The service must not send
-   any shared content to a participant until the candidate's app has acknowledged a roster that
-   includes them (`roster.ack`, [8.3](#83-roster-changes)).
+2. **No hidden participants.** From admission on, the candidate sees everyone in the room: the
+   consent descriptor lists them, and from consent on every change arrives as a `roster` message.
+   Before admission a waiting candidate learns only the company name ([18](#18-threats)). The
+   service must not send any shared content to a participant until the candidate's app has
+   acknowledged a roster that includes them (`roster.ack`, [8.3](#83-roster-changes)).
 3. **Nothing leaves before consent.** The app sends no event, digest or file until the candidate has
    consented to a descriptor and the app has sent `consent.give`.
 4. **Never raw terminal bytes, never the screen.** Only recorded events (already secret-stripped and
@@ -88,7 +92,7 @@ Transitions:
 | `created` | `waiting` | a candidate joins the waiting room (`hello` with a waiting candidate's token) |
 | `waiting` | `created` | every waiting candidate was denied or left, and none is admitted |
 | `waiting` | `live` | the admitted candidate sends `consent.give` with the current descriptor hash |
-| `waiting` | `ended` | an interviewer sends `room.end`; the interview expires; the admitted candidate sends `consent.decline` |
+| `waiting` | `ended` | an interviewer sends `room.end`; the interview expires; the admitted candidate sends `consent.decline` or `leave` |
 | `live` | `paused` | the candidate sends `share.pause` |
 | `paused` | `live` | the candidate sends `share.resume` |
 | `created`, `live`, `paused` | `ended` | an interviewer sends `room.end`; the candidate sends `leave`; the interview expires; the service shuts the room |
@@ -96,8 +100,16 @@ Transitions:
 A candidate losing its connection does not change the state. The roster shows it as
 `connected: false` and the certificate records the gap (`disconnects`).
 
-`ended` is final. After it, the service accepts from the candidate only the events up to the end
-(see [13.6](#136-the-end-and-the-grace-period)), `session.final` and `receipts.request`.
+A candidate still in the waiting room who sends `leave` leaves the waiting room only: their token
+stops working and the room does not end. A candidate who was admitted and sends `leave` ends the
+room (`candidate_left`), with or without consent.
+
+`ended` is final. After it, the candidate may still send `events` (until the certificate is
+issued, [13.6](#136-the-end-and-the-grace-period)), `session.final`, `receipts.request`, `pong`,
+`error`, `roster.ack` and `leave` (which changes nothing). The service answers anything else from
+the candidate with `room_ended`, which is fatal (4410), and answers `events` with `room_ended` once
+it has certified. A room in which the candidate never consented gets no certificate: there is no
+ledger to certify.
 
 ## 4. A normal interview, step by step
 
@@ -201,7 +213,7 @@ Response 200 (`JoinResponse`):
 | `participantId` | id | this waiting candidate |
 | `token` | string, base64url, 43 to 256 characters | at least 256 random bits; see [5.6](#56-room-tokens) |
 | `tokenExpiresAt` | time | |
-| `wsUrl` | `wss://` URL | where to connect next |
+| `wsUrl` | `wss://` URL | where to connect next. `ws://` is allowed only when the host is `localhost`, `127.0.0.1` or `[::1]` (local development); the app refuses any other `ws://` |
 | `preview` | `{ companyName }` | only this, so a guessed code learns little |
 
 Errors (body `{ "error": { "code", "message", "retryAfterMs" } }`):
@@ -211,7 +223,12 @@ Errors (body `{ "error": { "code", "message", "retryAfterMs" } }`):
 | 400 | `code_malformed` | the input does not normalise to a code. The app checks this itself first |
 | 400 | `bad_request` | the body is not a valid `JoinRequest` |
 | 404 | `code_invalid` | unknown, expired, already used, or the interview ended. **One code for all four**, with the same timing, so a guesser cannot tell them apart |
-| 429 | `rate_limited` | see below; `Retry-After` header and `retryAfterMs` say how long to wait |
+| 429 | `rate_limited` | see below, including a full waiting room; `Retry-After` header and `retryAfterMs` say how long to wait |
+
+The service address the app joins through is an origin: `https://host[:port]`, or for local
+development only `http://` on `localhost`, `127.0.0.1` or `[::1]`. The app refuses any other
+plain-HTTP address. The Fledge app has no default service; the user names one with the join or
+with `FLEDGE_ROOM_SERVICE`.
 
 ### 5.5 Join rate limits
 
@@ -221,7 +238,8 @@ The service must apply all of these:
   all. Beyond that, 429 until the window allows more.
 - Across the whole service: when failed attempts exceed 600 a minute, every failed attempt waits
   1 second before its answer.
-- Per code: at most 10 people in its waiting room at once.
+- Per code: at most 10 people in its waiting room at once. The 11th join gets 429 `rate_limited`
+  with `retryAfterMs` 30,000, and no token.
 
 With 10,000 live codes a single guess hits one with a chance of about 1 in 107,000. At 10 failures
 per IP per 10 minutes, a guesser with 1,000 addresses expects one hit in roughly 18 hours, and a hit
@@ -229,9 +247,10 @@ only puts them in a waiting room that an interviewer must open, revealing the co
 
 ### 5.6 Room tokens
 
-A room token is an opaque random string (at least 256 bits, base64url). The service stores only its
-sha256. It names one participant in one interview and their role. The candidate's token comes from
-`POST /v1/join`; staff tokens come from the staff API. The candidate token stays valid until 24 hours
+A room token is an opaque random string: at least 256 random bits as base64url, so 43 to 256
+characters from `A-Z a-z 0-9 _ -`. Both the join response and `hello` hold it to that length. The
+service stores only its sha256. It names one participant in one interview and their role. The
+candidate's token comes from `POST /v1/join`; staff tokens come from the staff API. The candidate token stays valid until 24 hours
 after the interview ends, so the app can fetch receipts and the certificate after a late reconnect.
 
 Tokens never go in a URL. The client sends the token in its first WebSocket message, `hello`.
@@ -269,8 +288,12 @@ Every message, both ways:
 Parsing order, which decides the error code: size, then JSON, then envelope, then reserved type
 (`reserved_type`), then known type for this direction (`unknown_type`), then body
 (`bad_message`). JSON parsing must reject `NaN`, `Infinity` and numbers that overflow a 64-bit
-float (Python: pass `parse_constant` that raises). A duplicate key keeps its last value, as both
-JavaScript's and Python's parsers do; senders must not write duplicates.
+float. Python: `parse_constant` that raises catches only the words `NaN`, `Infinity` and
+`-Infinity`; `1e400` goes to `parse_float` and becomes `inf`, and a 400-digit integer goes to
+`parse_int`. So also pass a `parse_float` and a `parse_int` that raise when the value is not a
+finite double (for example `math.isinf(float(text))`, catching `OverflowError` for integers). A
+duplicate key keeps its last value, as both JavaScript's and Python's parsers do; senders must not
+write duplicates.
 
 ### 6.3 Size limits
 
@@ -284,10 +307,16 @@ Sizes are UTF-8 bytes of the whole text frame.
 | service to candidate | 256 KiB |
 | service to staff | 4 MiB |
 
-Other limits: at most 256 events or digests per message, and at most 1,024 sent but not yet
-acknowledged by a receipt. Questions at most 2,000 UTF-16 units; snippets at most 16,384 (the same as
-one event text field, so a snippet is recorded whole). All string length limits in this protocol
-count UTF-16 code units, as JavaScript does (Python: `len(s.encode("utf-16-le")) // 2`).
+Other limits: at most 256 events or digests per message. Questions at most 2,000 UTF-16 units;
+snippets at most 16,384 (the same as one event text field, so a snippet is recorded whole). All
+string length limits in this protocol count UTF-16 code units, as JavaScript does (Python:
+`len(s.encode("utf-16-le", "surrogatepass")) // 2`; without `surrogatepass` a lone surrogate
+raises).
+
+The app keeps at most 1,024 events or digests sent and not yet answered by a receipt, and waits
+for receipts before sending more. This is a rule for the app only: the service answers each
+message before it reads the next one, so from its side nothing is ever outstanding, and it does not
+enforce the number.
 
 A frame over its limit is refused with `too_large`; the service closes with 4413.
 
@@ -317,6 +346,16 @@ A frame over its limit is refused with `too_large`; the service closes with 4413
   ([13.5](#135-late-events-and-clocks)).
 - The app sends `receipts.request { fromSeq }` for any receipt it lacks. The service answers with
   the stored receipts, unchanged.
+- After `welcome` to a candidate who has consented, the service sends the current `roster` (the
+  app acknowledges it like any other, [8.3](#83-roster-changes)), then any `question`, `snippet`,
+  `timer` and file requests that waited while the candidate was offline. If the room has ended it
+  then sends `room.ended` again, and the `certificate` if there is one. A candidate admitted but
+  not yet consented gets `admission { admitted }` and the current `consent.request` instead.
+- **Staff connections.** A staff member joins the roster when their `hello` is welcomed and leaves
+  it when that connection closes. Each of those is a roster change (a new `version`). A staff
+  member who reconnects is therefore a new arrival: they get no content until the candidate has
+  acknowledged a roster that includes them again, and then the whole shared log from seq 0. A full
+  room (50 on the roster) refuses another staff `hello` with `forbidden` (4403).
 
 ### 6.6 Ordering
 
@@ -348,10 +387,9 @@ after it), `retryAfterMs` (or null), `seq` (for `seq_gap`: the seq to send next;
 | `superseded` | yes | 4409 | a newer connection with the same token |
 | `room_ended` | yes | 4410 | the room has ended and the message needs a live room |
 | `too_large` | yes | 4413 | over a size limit |
-| `rate_limited` | no | 4429 if it persists | see 5.5 and 6.7 |
+| `rate_limited` | no, or yes when it persists | 4429 when it persists | see 5.5 and 6.7. "Persists": a participant whose messages were refused for rate more than 30 times in 60 seconds gets this error as fatal, and the connection closes with 4429 |
 | `witness_broken` | yes | 4422 | witnessing stopped after a fork or a broken chain; nothing more can be witnessed |
 | `not_live` | no | | needs a `live` or `paused` room |
-| `paused` | no | | needs sharing on (staff file requests while paused get `files.*.result` with status `paused` instead) |
 | `consent_required` | no | | events before `consent.give` |
 | `consent_mismatch` | no | | `consent.give` with a hash that is not the current descriptor's; the service sends `consent.request` again |
 | `wrong_session` | no | | an event whose `session` is not the bound session |
@@ -361,7 +399,9 @@ after it), `retryAfterMs` (or null), `seq` (for `seq_gap`: the seq to send next;
 | `candidate_present` | no | | `admit` while another candidate is admitted |
 | `internal` | yes | 1011 | the service failed |
 
-Normal closes use 1000.
+Normal closes use 1000. There is no error for "paused": a staff file request while sharing is
+paused is answered with a `files.*.result` whose `status` is `paused`, not with an error. (Earlier
+drafts listed a `paused` error code; nothing sends it, and the app refuses it.)
 
 ## 7. Messages
 
@@ -386,6 +426,11 @@ units, no empty, `.`, `..` or `.git` segment, no leading `/`, no `\`, no NUL, no
 | `room.ended` | service to client | `reason` (`interviewer_ended`, `candidate_left`, `expired`, `service_ended`), `by` (participant or null), `endedAt` |
 | `certificate` | service to client | `certificate` ([14.2](#142-certificate)) |
 
+`welcome.roster` for a candidate still in the waiting room has its `version` and an empty
+`participants` list: a waiting candidate learns no names. From admission on, `welcome` carries the
+full roster. The service sends `roster` messages to the candidate only from consent on; before
+that the consent descriptor carries the roster.
+
 `welcome.witness` is null for staff. For the candidate it is `{ session, nextSeq, headHash,
 receiptHead, broken }`: `session` is the bound Fledge session id or null before consent; `broken` is
 true once witnessing has stopped. `welcome.consentHash` is the hash the candidate consented to, or
@@ -404,7 +449,7 @@ null.
 | `receipts.request` | `fromSeq` | resend stored receipts from this seq |
 | `share.pause` | `{}` | |
 | `share.resume` | `{}` | |
-| `leave` | `reason` (string or null) | ends the room with `candidate_left` |
+| `leave` | `reason` (string or null) | from the waiting room: leaves it, and the token stops working. Once admitted (consented or not): ends the room with `candidate_left` |
 | `session.final` | `headSeq`, `headHash` | the log is complete; certify |
 | `files.list.result` | `requestId`, `status` (`ok`, `paused`, `disabled`), `entries`: up to 20,000 of `{ path, size }`, `truncated` | |
 | `files.read.result` | `requestId`, `path`, `status` (`ok`, `not_found`, `not_shared`, `secret`, `too_large`, `binary`, `paused`, `disabled`), `size` (bytes or null), `content` (text or null) | |
@@ -418,7 +463,7 @@ These 15 types are everything the candidate app accepts.
 | `welcome` | as 7.1 | resumes ([6.5](#65-reconnecting-and-resuming)) |
 | `ping` | as 7.1 | answers `pong` |
 | `error` | as 6.8 | shows it; closes if fatal |
-| `roster` | as 7.1 | shows it, records `room.participant` events, answers `roster.ack` |
+| `roster` | as 7.1 | from consent on: shows it, records `room.participant` events, answers `roster.ack` |
 | `state` | as 7.1 | shows it |
 | `admission` | `status` (`waiting`, `admitted`, `denied`), `reason` | shows it |
 | `consent.request` | `descriptor` ([8.1](#81-the-consent-descriptor)), `descriptorHash` | shows the descriptor; asks the candidate |
@@ -470,7 +515,16 @@ Observers may send only `hello` and `pong`; anything else is `forbidden`.
 The service sends it in `consent.request`. The app shows every field. The app refuses a descriptor
 with a field it does not know (it could not show it), and one its own event sanitising (secret
 redaction, 16 KB text cut, path scrubbing) would change, because the descriptor is recorded in the
-log and its hash must still match.
+log and its hash must still match. `checkDescriptorSanitizing` in
+[`sanitizing.ts`](../packages/core/src/room/sanitizing.ts) makes that check;
+`hygiene.json` in the vectors has the redaction cases and descriptors that pass and fail it, so
+the service can refuse such an interview when staff create it. Path scrubbing depends on the
+candidate's machine, so only the app can check that part.
+
+The app also refuses a descriptor whose `interviewId` is not the one it joined, which does not list
+it as the candidate, or whose `service.origin` is not the service it joined through. Descriptors
+always carry `https://` origins; a development service reached over plain `http://` on a loopback
+host describes itself as `https://` with the same host and port, and the app accepts that pairing.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -499,13 +553,35 @@ log and its hash must still match.
 5. Service: checks the hash is the current descriptor's (else `consent_mismatch` and a new
    `consent.request`), binds the session id, and moves to `live`.
 
-If the candidate declines, the app sends `consent.decline` and nothing else; the room ends.
+If the candidate declines, the app sends `consent.decline` and nothing else; the room ends. An
+admitted candidate who sends `leave` before consenting ends the room too. Either way there is no
+certificate, because nothing was witnessed.
+
+**The roster before consent.** The descriptor lists everyone in the room. When someone joins or
+leaves before the candidate consents, the service issues a new descriptor (new `participants`, new
+`issuedAt`, so a new hash) and sends a new `consent.request`. Consent to an older hash gets
+`consent_mismatch` and the current `consent.request` again. The app shows only the newest
+descriptor, and refuses locally a consent the user gave to one it has replaced.
+
+**Consenting acknowledges that roster.** The service treats `consent.give` as the candidate's
+acknowledgement of the roster version the descriptor listed, so everyone in it may receive content
+at once. Right after accepting the consent the service sends `state { live }` and the current
+`roster`; the app acknowledges that roster, and every later one ([8.3](#83-roster-changes)).
+
+**If the consent was lost.** If the app consented but its `consent.give` never reached the service
+(the connection dropped), the next `welcome` has `witness.session` null. The app sends
+`consent.give` again and streams from seq 0. If the service has issued a newer descriptor
+meanwhile, the app ends that unbound session locally (nothing in it was witnessed), shows the new
+descriptor, and a new consent starts a new session.
 
 ### 8.3 Roster changes
 
 After consent, whenever the roster changes the service sends `roster` (with a new `version`) to the
-candidate. The app shows the change prominently, records one `room.participant` event per person who
-joined or left, and answers `roster.ack { version }`. The service must not send `feed`, file
+candidate, and it also sends the current roster right after consent and after every reconnect. The
+app answers every one with `roster.ack { version }`, even when nobody joined or left (a version also
+changes when someone's `connected` flag does). It compares the participants with the last roster it
+acknowledged (at first, the descriptor's), shows any change prominently, and records one
+`room.participant` event per person who joined or left before it sends the acknowledgement. The service must not send `feed`, file
 results or certificates to a participant until the candidate has acknowledged a roster version that
 includes them. While the candidate is offline, new participants wait. Consent is not asked again;
 the candidate can pause or leave.
@@ -527,8 +603,12 @@ Only on an interviewer's request, only while live, and only when the descriptor 
   secrets (`.env`, `.env.*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.keystore`, `id_rsa*`,
   `id_ed25519*`, `credentials*`, `secrets.*`; the name decides, case-insensitive). Secret files are
   left out of the list altogether.
-- **Path checks:** the path must be workspace-relative ([7](#7-messages)), resolve inside the
-  workspace with symlinks followed, and be in the list above. Otherwise `not_shared`.
+- **Path checks:** a secret-named path is answered `secret`. Otherwise the path must be
+  workspace-relative ([7](#7-messages)), resolve inside the workspace with symlinks followed, and
+  be in the list above, else `not_shared`. A listed file that is gone from disk is `not_found`.
+- **Outside a live room** (before consent, after the end) the app answers `disabled` with nothing,
+  and records nothing because there is no open session to record in. While paused it answers
+  `paused` (the service normally answers that itself).
 - **Size:** over 1 MiB on disk: `too_large`, no content.
 - **Binary:** a NUL byte in the first 8,000 bytes: `binary`, no content.
 - **Content:** decoded as UTF-8 (invalid bytes become U+FFFD), then passed through the same secret
@@ -875,9 +955,18 @@ null or `at ≤ notAfter`. These times compare correctly as strings because of t
 ### 15.3 Pinning
 
 Verifiers never trust a key because a bundle or a page offers it. The Fledge app ships with the
-service's public keys pinned in its release. A verifier passes its own trusted key list to
-`verifyWitness`. The consent descriptor names the key ids the service will use, so the app can warn
-before consent if it does not have them pinned.
+service's public keys pinned in its release (`PINNED_WITNESS_KEYS`; empty until a production
+service exists). A verifier passes its own trusted key list to `verifyWitness`. The consent
+descriptor names the key ids the service will use, so the app warns before consent when it does
+not have them pinned.
+
+**A service the app does not know.** A user can point their copy of Fledge at another service (a
+company's own, a development one). When they join through it, the app fetches that service's
+published keys from `/.well-known/fledge-witness-keys.json` and keeps them with the session. Those
+keys check the signatures, but they prove only that whoever runs that service signed: anyone can
+run one, the candidate included. So a log they verify gets its own trust level,
+`witnessed-unknown-service`, never `witnessed` ([17](#17-trust-levels)). A copy of Fledge that
+never joined through that service has no keys for it, and the log is self-recorded there.
 
 ### 15.4 Rotation and revocation
 
@@ -921,7 +1010,8 @@ checking a bundle; the service does not need it.
 | Level | When |
 | --- | --- |
 | `self-recorded` | no witness section; or the log fails its own tamper check; or verification fails; or any unwitnessed event is real work (anything but `session.end` and `room.*`) |
-| `witnessed` | verification passes and every work event was witnessed |
+| `witnessed-unknown-service` | as `witnessed`, but the signing key is not pinned: it verified only with keys fetched from a service the user chose ([15.3](#153-pinning)). The reasons say which service, and that anyone can run one. Read it as self-recorded unless you know who runs that service |
+| `witnessed` | verification passes with a pinned key and every work event was witnessed |
 | `hosted` | verification passes and the certificate says `environment: "hosted"`. Nothing issues this in v1 |
 
 It degrades honestly. A witnessed log still lists, as caveats: events that arrived late (with the
@@ -975,8 +1065,9 @@ random values sent only over TLS and stored hashed. A replayed join code after a
 Message ids are per connection, so a replayed staff message can at worst repeat a question, within
 the rate limits.
 
-**Network attackers.** TLS on every connection (HTTPS, WSS). The app checks the service's origin
-against the descriptor's `service.origin`.
+**Network attackers.** TLS on every connection (HTTPS, WSS). The only exception is a service on
+the candidate's own machine (`localhost`, `127.0.0.1`, `[::1]`) for development, where the traffic
+never leaves it. The app checks the service's origin against the descriptor's `service.origin`.
 
 ## 19. Reserved for later
 
@@ -1004,5 +1095,14 @@ For the service implementers and for the integration that comes next:
 - **Hosted.** What `environment: "hosted"` will require.
 - **Slow staff connections.** Whether the service buffers or drops `feed` for a slow browser
   (receipts and the certificate are unaffected either way).
-- **The app's room UI** (what the candidate sees for consent, pause, roster changes) and the
-  server-side wiring (`apps/server`) are the next pieces of work.
+- **Richer tasks.** The descriptor carries the task as text only: a title, a summary and a time
+  limit. There is no way to give the candidate starter files or a repository, a checklist, a test
+  command or longer instructions. The app therefore starts every interview in a new, empty git
+  workspace holding only a `fledge.task.json` made from that text, and never fetches or runs
+  anything from the company. Delivering starter code needs its own design: where it comes from, how
+  it is hashed into consent, and how the app checks it is only files (no hooks, no scripts that run).
+- **Resuming after the app restarts.** The app keeps the room token in memory only. If Fledge stops
+  during an interview, the room connection is lost for good; the local session stays, and its
+  report is self-recorded unless a certificate arrived before.
+- **The app's room screens** (consent, waiting, pause, roster changes, questions and snippets) are
+  not built yet; the local API they will use is in [api.md](api.md#live-interview-rooms).

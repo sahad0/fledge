@@ -7,6 +7,7 @@ import type { ServerConfig } from "./config.ts";
 import { openDatabase } from "./db.ts";
 import { createRequestHandler, makeRequestGuard } from "./http.ts";
 import { createMcpEndpoint } from "./mcp.ts";
+import type { RoomEngineOptions } from "./room/engine.ts";
 import { FledgeService } from "./service.ts";
 import { Store } from "./store.ts";
 import { TerminalManager } from "./terminals.ts";
@@ -34,6 +35,8 @@ export interface StartOptions {
   readonly portFallback?: number;
   /** When every port tried is taken, let the system pick a free one instead of failing. */
   readonly anyFreePort?: boolean;
+  /** Room engine timings and fetch, for tests. */
+  readonly room?: RoomEngineOptions;
 }
 
 const LAUNCH_CODE_MS = 2 * 60 * 1000;
@@ -61,7 +64,7 @@ const newToken = () => randomBytes(32).toString("base64url");
 export async function startServer(config: ServerConfig, options: StartOptions = {}): Promise<RunningServer> {
   const store = new Store(openDatabase(join(config.home, "fledge.sqlite")));
   const terminals = new TerminalManager();
-  const service = new FledgeService(config, store, terminals);
+  const service = new FledgeService(config, store, terminals, options.room);
   const secrets = { uiToken: newToken(), mcpToken: config.mcpToken ?? newToken() };
   const mcp = createMcpEndpoint(service, config.version);
 
@@ -89,6 +92,7 @@ export async function startServer(config: ServerConfig, options: StartOptions = 
   }
   if (!listening && config.port !== 0 && options.anyFreePort === true) listening = await listen(server, 0);
   if (!listening) {
+    service.room.close();
     terminals.killAll();
     await mcp.close();
     store.close();
@@ -117,6 +121,7 @@ export async function startServer(config: ServerConfig, options: StartOptions = 
       return `${origin}/launch/${code}`;
     },
     async close() {
+      service.room.close();
       await terminals.closeAll();
       sockets.close();
       await mcp.close();

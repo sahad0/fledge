@@ -8,6 +8,8 @@ import {
   WS_TOKEN_PROTOCOL_PREFIX,
   type EventStreamMessage,
   type FledgeEvent,
+  type RoomStreamMessage,
+  type RoomView,
 } from "@fledge/core";
 import { WebSocketServer, type WebSocket } from "ws";
 
@@ -65,6 +67,14 @@ export function createUpgradeHandler(options: {
     socket.on("close", () => store.off("event", onEvent));
   }
 
+  /** The room view now, then again after every change. The client sends nothing. */
+  function streamRoom(socket: WebSocket): void {
+    const onChange = (room: RoomView) => send(socket, { type: "room", room } satisfies RoomStreamMessage);
+    service.room.on("change", onChange);
+    send(socket, { type: "room", room: service.room.view() } satisfies RoomStreamMessage);
+    socket.on("close", () => service.room.off("change", onChange));
+  }
+
   function attachTerminal(socket: WebSocket, terminalId: string): void {
     const detach = service.terminals.attach(terminalId, (message) => send(socket, message));
     if (detach === null) {
@@ -97,6 +107,10 @@ export function createUpgradeHandler(options: {
     if (token === null || !tokensEqual(token, uiToken)) return rejectUpgrade(socket, 401, "Unauthorized");
     const url = new URL(req.url ?? "/", "http://localhost");
 
+    if (url.pathname === "/ws/room") {
+      wss.handleUpgrade(req, socket, head, (ws) => streamRoom(ws));
+      return;
+    }
     const events = /^\/ws\/sessions\/([^/]+)\/events$/.exec(url.pathname);
     const terminal = /^\/ws\/terminals\/([^/]+)$/.exec(url.pathname);
     if (events !== null) {

@@ -1,8 +1,8 @@
 # Running an interview with Fledge
 
-This guide is for running a coding interview with the free version of Fledge. There are no shared
-rooms: the candidate runs Fledge on their own machine and shares it in an ordinary video call,
-and afterwards sends you a report file that you open in your own copy of Fledge.
+This guide is for running a coding interview with the free version of Fledge, without a live room:
+the candidate runs Fledge on their own machine and shares it in an ordinary video call, and
+afterwards sends you a report file that you open in your own copy of Fledge.
 
 ## Before
 
@@ -106,5 +106,8 @@ yet; judge it yourself from the diffs.
 - **Give feedback.** The candidate already has the report; a few sentences from you about what
   you saw make it worth their time.
 
-A paid version with shared rooms and company-provided agent access is planned and would remove
-some of these steps. It does not exist yet.
+A paid version with live rooms would remove some of these steps: the candidate joins with a code,
+interviewers watch the log as it is recorded, and a rooms service witnesses it
+([room-protocol.md](room-protocol.md)). Fledge can already join such a room, but its room screens
+are not built and there is no public rooms service yet, so this guide is still the way to run an
+interview. Company-provided agent access is planned.

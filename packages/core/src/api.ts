@@ -6,7 +6,9 @@ import { z } from "zod";
 import { FledgeEvent as FledgeEventSchema, type FledgeEvent } from "./events.ts";
 import { NOTE_MAX_CHARS, type CandidateNote } from "./notes.ts";
 import type { Report } from "./report.ts";
-import type { BundleWitness } from "./room/witness.ts";
+import { ConsentDescriptor, DisplayName, type Participant } from "./room/consent.ts";
+import type { RosterEntry, RoomState } from "./room/messages.ts";
+import { Hex64, type BundleWitness, type EndReason } from "./room/witness.ts";
 import type { SessionDetail, SessionSummary } from "./session.ts";
 import type { Task } from "./task.ts";
 
@@ -54,6 +56,16 @@ export const API_ERROR_CODES = [
   "task_not_found",
   "note_not_found",
   "invalid_bundle",
+  "room_service_missing",
+  "room_service_invalid",
+  "room_service_error",
+  "room_code_malformed",
+  "room_code_invalid",
+  "room_rate_limited",
+  "room_busy",
+  "room_wrong_phase",
+  "room_consent_mismatch",
+  "room_consent_refused",
   "internal",
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -449,6 +461,176 @@ export interface TerminalInfo {
 export interface ListTerminalsResponse {
   readonly terminals: ReadonlyArray<TerminalInfo>;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Live interview rooms (the candidate's side; docs/room-protocol.md, docs/api.md "Rooms")
+
+/** POST /api/room/join -> 200 RoomView. Contacts the service named here, or FLEDGE_ROOM_SERVICE. */
+export const RoomJoinRequest = z.object({
+  /** As the candidate typed it; normalised and checked before anything is sent. */
+  code: z.string().min(1).max(64),
+  /** Shown to the interviewers in the waiting room. 1 to 64 characters, no control characters. */
+  displayName: DisplayName,
+  /** A rooms service origin for this join only (`https://host[:port]`, or `http://` on loopback). */
+  service: z.string().min(1).max(300).optional(),
+});
+export type RoomJoinRequest = z.infer<typeof RoomJoinRequest>;
+
+/** POST /api/room/consent -> RoomView. The hash of the descriptor the screen showed. */
+export const RoomConsentRequest = z.object({ descriptorHash: Hex64 });
+export type RoomConsentRequest = z.infer<typeof RoomConsentRequest>;
+
+/** POST /api/room/decline and POST /api/room/leave -> RoomView. */
+export const RoomReasonRequest = z.object({ reason: z.string().max(500).nullable().optional() });
+export type RoomReasonRequest = z.infer<typeof RoomReasonRequest>;
+
+/**
+ * Where the candidate is, from no room to a finished one:
+ * - `idle`: no room. `POST /api/room/join` starts one.
+ * - `joining`: the join call to the service is in flight.
+ * - `connecting`: joined; opening the room connection for the first time.
+ * - `waiting`: in the waiting room; only the company name is known (`company`).
+ * - `consent`: admitted. `consent` holds the descriptor to show; null for a moment until it arrives.
+ * - `starting`: the candidate consented; Fledge is creating the workspace and the session.
+ * - `live`: sharing. Events go to the room as they are recorded.
+ * - `paused`: sharing paused. Only hashes go to the room until the candidate resumes.
+ * - `ending`: the room ended; Fledge is sending the rest of the log and waiting for the certificate.
+ * - `ended`: over. `ended` says how and why.
+ */
+export const ROOM_PHASES = ["idle", "joining", "connecting", "waiting", "consent", "starting", "live", "paused", "ending", "ended"] as const;
+export type RoomPhase = (typeof ROOM_PHASES)[number];
+
+/** The connection to the rooms service. `reconnecting` waits `nextAttemptAt` before trying again. */
+export interface RoomConnectionView {
+  readonly status: "none" | "connecting" | "open" | "reconnecting" | "closed";
+  /** Failed attempts since the last good connection. */
+  readonly attempt: number;
+  readonly nextAttemptAt: string | null;
+  /** The WebSocket close code of the last connection, when it closed. */
+  readonly lastCloseCode: number | null;
+}
+
+export interface RoomConsentView {
+  /** Null when the service sent a descriptor this version of Fledge cannot read (see `refused`). */
+  readonly descriptor: ConsentDescriptor | null;
+  /** The hash to send back with `POST /api/room/consent`; Fledge recomputed it. */
+  readonly descriptorHash: string | null;
+  readonly receivedAt: string;
+  /** Why Fledge will not let the candidate consent to this descriptor; null when it can. */
+  readonly refused: string | null;
+  /** Things to tell the candidate before they decide, in plain words. */
+  readonly warnings: ReadonlyArray<string>;
+}
+
+/** A question from an interviewer. `seq` is its `room.question` event; null if it was not recorded. */
+export interface RoomQuestionView {
+  readonly messageId: string;
+  readonly from: Participant;
+  readonly text: string;
+  readonly sentAt: string;
+  readonly seq: number | null;
+}
+
+/** A snippet to read and copy. Fledge never applies it. */
+export interface RoomSnippetView extends RoomQuestionView {
+  readonly language: string | null;
+}
+
+export interface RoomTimerView {
+  /** When the interviewer's countdown reaches zero; null when they cleared it. Reaching zero does nothing. */
+  readonly endsAt: string | null;
+  readonly from: Participant;
+  readonly sentAt: string;
+}
+
+/** An interviewer listed the workspace files or opened one, and what they got. */
+export interface RoomFileViewView {
+  readonly view: "tree" | "file";
+  /** Null for the file list. */
+  readonly path: string | null;
+  readonly by: Participant;
+  /** `ok`, or why nothing was sent: `not_found`, `not_shared`, `secret`, `too_large`, `binary`, `paused`, `disabled`. */
+  readonly status: string;
+  readonly at: string;
+  readonly seq: number | null;
+}
+
+export interface RoomRosterChangeView {
+  readonly change: "joined" | "left";
+  readonly participant: Participant;
+  readonly rosterVersion: number;
+  readonly at: string;
+}
+
+export interface RoomWitnessView {
+  readonly sessionId: string;
+  /** The last event recorded in the room's session. */
+  readonly lastSeq: number | null;
+  /** Events 0 to this were sent (content or, while paused, a hash). */
+  readonly sentThroughSeq: number | null;
+  /** Events 0 to this have a receipt from the witness. */
+  readonly receiptsThroughSeq: number | null;
+  /** Events sent only as hashes while paused whose content goes on resume or at the end. */
+  readonly contentPending: number;
+  readonly certificate: { readonly status: "complete" | "broken"; readonly eventCount: number; readonly issuedAt: string } | null;
+}
+
+/** How the room ended. `reason` is the service's, or one of Fledge's own for rooms that never started. */
+export interface RoomEndView {
+  readonly reason: EndReason | "denied" | "declined" | "left_waiting" | "stopped" | "lost";
+  readonly by: Participant | null;
+  readonly at: string;
+  /** Plain words for the screen. */
+  readonly message: string;
+}
+
+export interface RoomErrorView {
+  readonly code: string;
+  readonly message: string;
+  readonly at: string;
+}
+
+/** GET /api/room, and every push on /ws/room. One room at a time. */
+export interface RoomView {
+  readonly phase: RoomPhase;
+  /** The service joined through; `keysPinned` says whether this copy of Fledge knows its witness keys. */
+  readonly service: {
+    readonly origin: string;
+    /** From the consent descriptor; null before it arrives. */
+    readonly name: string | null;
+    readonly keysPinned: boolean;
+    /** Why its published keys could not be fetched; null when they were. */
+    readonly keysProblem: string | null;
+  } | null;
+  readonly interviewId: string | null;
+  readonly participantId: string | null;
+  readonly displayName: string | null;
+  /** All a waiting candidate learns: the company's name. */
+  readonly company: { readonly name: string } | null;
+  /** The room's state as the service last said. */
+  readonly serviceState: RoomState | null;
+  readonly consent: RoomConsentView | null;
+  /** Who is in the room. Shown from admission; acknowledged to the service from consent on. */
+  readonly roster: { readonly version: number; readonly participants: ReadonlyArray<RosterEntry>; readonly acknowledgedVersion: number | null } | null;
+  /** People who joined or left since consent, oldest first. */
+  readonly rosterChanges: ReadonlyArray<RoomRosterChangeView>;
+  readonly timer: RoomTimerView | null;
+  readonly questions: ReadonlyArray<RoomQuestionView>;
+  readonly snippets: ReadonlyArray<RoomSnippetView>;
+  readonly fileViews: ReadonlyArray<RoomFileViewView>;
+  /** Set while sharing is paused. */
+  readonly pause: { readonly since: string; readonly eventsWhilePaused: number } | null;
+  readonly connection: RoomConnectionView;
+  /** The room's Fledge session and how far the witness has it; null before consent. */
+  readonly witness: RoomWitnessView | null;
+  readonly session: { readonly id: string; readonly workspaceRoot: string } | null;
+  readonly ended: RoomEndView | null;
+  readonly lastError: RoomErrorView | null;
+  readonly updatedAt: string;
+}
+
+/** Server -> client on /ws/room: the whole room view, first on connect, then after every change. */
+export type RoomStreamMessage = { readonly type: "room"; readonly room: RoomView };
 
 // ---------------------------------------------------------------------------------------------
 // WebSockets

@@ -1,15 +1,29 @@
 // How far a report's log can be trusted, in three honest levels, with the reasons in plain words.
 import type { FledgeEvent } from "../events.ts";
+import type { ReportTrust } from "../report.ts";
 import { eventHash } from "./crypto.ts";
 import { CLOCK_WARN_MS, LATE_AFTER_MS, verifyWitness, type WitnessPublicKey, type WitnessVerification } from "./witness.ts";
 
 /**
  * - `self-recorded`: recorded on the candidate's own machine; nobody else saw it happen.
- * - `witnessed`: a rooms service received every event as it was recorded and signed for it. It
- *   proves when each event existed and that none changed since; not that the work happened as shown.
+ * - `witnessed-unknown-service`: a rooms service signed for every event, but not one whose keys
+ *   are pinned in this copy of Fledge. Its keys came from the service itself, so the signatures
+ *   show only that whoever runs it received the events; anyone can run one, the candidate too.
+ * - `witnessed`: a rooms service whose keys are pinned in this copy of Fledge received every event
+ *   as it was recorded and signed for it. It proves when each event existed and that none changed
+ *   since; not that the work happened as shown.
  * - `hosted`: reserved for work done on machines the service runs. Nothing issues it in v1.
  */
-export type TrustLevel = "self-recorded" | "witnessed" | "hosted";
+export type TrustLevel = "self-recorded" | "witnessed-unknown-service" | "witnessed" | "hosted";
+export const TRUST_LEVELS: ReadonlyArray<TrustLevel> = ["self-recorded", "witnessed-unknown-service", "witnessed", "hosted"];
+
+/** A rooms service whose keys are not pinned: the user pointed Fledge at it, and its keys were fetched from it. */
+export interface UnpinnedService {
+  /** Where its keys came from, such as `https://rooms.example.com`. */
+  readonly origin: string;
+  /** Its published key set, as fetched. */
+  readonly keys: ReadonlyArray<WitnessPublicKey>;
+}
 
 export interface TrustAssessment {
   readonly level: TrustLevel;
@@ -19,6 +33,11 @@ export interface TrustAssessment {
   readonly caveats: ReadonlyArray<string>;
   /** The witness check behind the level; null when there was no witness section. */
   readonly witness: WitnessVerification | null;
+  /**
+   * Whose keys the witness verified with: `pinned` (built into this copy of Fledge) or an
+   * unpinned service and its origin. Null when nothing verified.
+   */
+  readonly signedBy: { readonly pinned: true; readonly origin: null } | { readonly pinned: false; readonly origin: string } | null;
 }
 
 export interface TrustInput {
@@ -28,9 +47,31 @@ export interface TrustInput {
   readonly witness?: unknown;
   /** The witness keys this copy of Fledge trusts (pinned in the app, never taken from the bundle). */
   readonly trustedKeys: ReadonlyArray<WitnessPublicKey>;
+  /**
+   * Services the user pointed this copy at, with keys fetched from them. Tried only when the
+   * pinned keys do not know the signing key; a log they verify is never plain `witnessed`.
+   */
+  readonly unpinnedServices?: ReadonlyArray<UnpinnedService>;
 }
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+export const SELF_RECORDED_REASON = "Recorded on the candidate's own machine. No third party witnessed it.";
+
+/** The part of an assessment a report carries. */
+export function reportTrust(assessment: TrustAssessment): ReportTrust {
+  const certificate = assessment.witness?.certificate ?? null;
+  return {
+    level: assessment.level,
+    reasons: assessment.reasons,
+    caveats: assessment.caveats,
+    failure: assessment.witness?.failure ?? null,
+    signedBy:
+      assessment.signedBy === null || certificate === null
+        ? null
+        : { service: certificate.service, pinned: assessment.signedBy.pinned, origin: assessment.signedBy.origin },
+  };
+}
+
+const plural =(count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** The first seq whose seq, `prev` or `hash` does not hold; null when the chain holds. */
 export async function findChainBreakAsync(events: ReadonlyArray<FledgeEvent>): Promise<number | null> {
@@ -53,6 +94,7 @@ export async function assessTrust(input: TrustInput): Promise<TrustAssessment> {
     reasons: [reason],
     caveats: [],
     witness,
+    signedBy: null,
   });
 
   const broken = await findChainBreakAsync(input.events);
@@ -60,10 +102,21 @@ export async function assessTrust(input: TrustInput): Promise<TrustAssessment> {
     return selfRecorded(`The log fails its tamper check at event ${broken}, so nothing about it can be vouched for.`);
   }
   if (input.witness === undefined || input.witness === null) {
-    return selfRecorded("Recorded on the candidate's own machine. No third party witnessed it.");
+    return selfRecorded(SELF_RECORDED_REASON);
   }
 
-  const witness = await verifyWitness(input.events, input.witness, input.trustedKeys);
+  let witness = await verifyWitness(input.events, input.witness, input.trustedKeys);
+  let unpinned: UnpinnedService | null = null;
+  if (!witness.ok && witness.failure?.code === "unknown_key") {
+    // Not a pinned key. A service the user chose may know it; if it does, say so plainly.
+    for (const service of input.unpinnedServices ?? []) {
+      const attempt = await verifyWitness(input.events, input.witness, service.keys);
+      if (attempt.failure?.code === "unknown_key") continue;
+      witness = attempt;
+      unpinned = service;
+      break;
+    }
+  }
   if (!witness.ok || witness.certificate === null) {
     return selfRecorded(
       `A witness section is attached but does not verify, so the log counts as self-recorded: ${witness.failure?.message ?? "unknown failure"}`,
@@ -80,12 +133,19 @@ export async function assessTrust(input: TrustInput): Promise<TrustAssessment> {
     );
   }
 
-  const level: TrustLevel = certificate.environment === "hosted" ? "hosted" : "witnessed";
-  const reasons = [
-    level === "hosted"
-      ? `Run on machines operated by ${certificate.service}, which witnessed every event.`
-      : `${certificate.service} received events 0 to ${witness.witnessedThroughSeq ?? 0} as they were recorded and signed for each (key ${certificate.keyId}). This shows when each event existed and that none changed since; it does not show the work was done as it appears.`,
-  ];
+  const level: TrustLevel =
+    unpinned !== null ? "witnessed-unknown-service" : certificate.environment === "hosted" ? "hosted" : "witnessed";
+  const reasons =
+    unpinned !== null
+      ? [
+          `Signed by a rooms service this copy of Fledge does not know: ${unpinned.origin}, calling itself "${certificate.service}". Its keys are not built into Fledge; they were fetched from that service.`,
+          `The signatures show only that whoever runs that service received events 0 to ${witness.witnessedThroughSeq ?? 0} when the receipts say and that none changed since. Anyone can run such a service, the candidate included, so this is no stronger than a self-recorded log unless you know and trust who runs it.`,
+        ]
+      : [
+          level === "hosted"
+            ? `Run on machines operated by ${certificate.service}, which witnessed every event.`
+            : `${certificate.service} received events 0 to ${witness.witnessedThroughSeq ?? 0} as they were recorded and signed for each (key ${certificate.keyId}). This shows when each event existed and that none changed since; it does not show the work was done as it appears.`,
+        ];
 
   const caveats: string[] = [];
   if (witness.late.length > 0) {
@@ -121,5 +181,11 @@ export async function assessTrust(input: TrustInput): Promise<TrustAssessment> {
   if (tail.length > 0) {
     caveats.push(`${plural(tail.length, "closing event")} after the room ended (such as the session end) were not witnessed.`);
   }
-  return { level, reasons, caveats, witness };
+  return {
+    level,
+    reasons,
+    caveats,
+    witness,
+    signedBy: unpinned === null ? { pinned: true, origin: null } : { pinned: false, origin: unpinned.origin },
+  };
 }

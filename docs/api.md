@@ -42,6 +42,9 @@ subprotocol: `new WebSocket(url, wsProtocols(token))`, which offers `["fledge.v1
 "fledge.token.<token>"]`. The server selects `fledge.v1` and never echoes the token back. A bad
 or missing token fails the handshake with HTTP 401.
 
+**Rooms service.** `FLEDGE_ROOM_SERVICE` names the live rooms service to join interviews through
+(an origin). Unset by default; see Live interview rooms.
+
 **MCP token.** Random per start unless `FLEDGE_MCP_TOKEN` is set. The UI can show it from
 `GET /api/mcp` so the user can configure an outside MCP client.
 
@@ -72,14 +75,16 @@ Every non-2xx response has this body:
 
 | Status | Codes |
 | --- | --- |
-| 400 | `bad_request`, `workspace_not_found`, `not_a_git_repo`, `invalid_task`, `no_task`, `no_test_command`, `path_outside_workspace`, `tool_not_installed`, `invalid_bundle` |
+| 400 | `bad_request`, `workspace_not_found`, `not_a_git_repo`, `invalid_task`, `no_task`, `no_test_command`, `path_outside_workspace`, `tool_not_installed`, `invalid_bundle`, `room_code_malformed`, `room_service_missing`, `room_service_invalid` |
 | 401 | `unauthorized` |
 | 403 | `forbidden` (Host or Origin) |
-| 404 | `not_found`, `session_not_found`, `file_not_found`, `terminal_not_found`, `task_not_found`, `note_not_found` |
+| 404 | `not_found`, `session_not_found`, `file_not_found`, `terminal_not_found`, `task_not_found`, `note_not_found`, `room_code_invalid` |
 | 405 | `method_not_allowed` |
-| 409 | `session_ended` (writes, tests and terminals on an ended session), `session_recording` (deleting a session that still records) |
+| 409 | `session_ended` (writes, tests and terminals on an ended session), `session_recording` (deleting a session that still records), `room_busy`, `room_wrong_phase`, `room_consent_mismatch`, `room_consent_refused` |
 | 413 | `payload_too_large` (8 MB API bodies, 20 MB for `POST /api/bundles/inspect`), `file_too_large` (files over 1 MB) |
+| 429 | `room_rate_limited` (`details.retryAfterMs` says how long to wait) |
 | 500 | `internal` |
+| 502 | `room_service_error` (the rooms service could not be reached or answered something unusable) |
 
 ## Routes
 
@@ -178,9 +183,11 @@ event, null for the whole session. `text` is trimmed, 1 to 2,000 characters.
   (as `workspaceName` does). Events of sessions recorded before path scrubbing (see Events) keep
   the paths they were recorded with. Sent with
   `content-disposition: attachment; filename="fledge-<task or session>-<date>.fledge.json"`.
-  The type also allows an optional `witness` section (receipts and a certificate from a live
-  room's witness, see [room-protocol.md](room-protocol.md)); the server does not produce or check
-  it yet, and `inspect` accepts and ignores it.
+  A session recorded in a live interview room also gets a `witness` section: `{ format:
+  "fledge.witness", v: 1, receipts, certificate }`, every receipt the rooms service signed, in seq
+  order, and its certificate (null if none arrived), as in
+  [room-protocol.md 14.4](room-protocol.md#144-the-bundles-witness-section). Any other session's
+  bundle has no `witness` member and is exactly as before.
 - `POST /api/bundles/inspect` with a `ReportBundle` as the body (up to 20 MB) →
   `InspectBundleResponse` `{ verified: { chainOk, firstBrokenSeq, checked, reportMatches },
   session, report, events, notes, bundledScoringVersion }`. Stores nothing. The server re-hashes
@@ -201,6 +208,11 @@ event, null for the whole session. `text` is trimmed, 1 to 2,000 characters.
   JSON or not a bundle; `details` holds zod issues), 413 `payload_too_large` over 20 MB.
   A verified chain shows the log was not edited after it was written; it cannot show the log was
   not fabricated, since it is recorded on the candidate's machine (`selfRecorded`).
+  A `witness` section is checked too, and the result is the returned report's `trust` (see
+  Report). It is checked with the witness keys pinned in this copy of Fledge, and with the keys of
+  any rooms service this copy has joined through (fetched then and kept with that session). Keys
+  in the bundle itself are never trusted. A malformed witness section does not make the bundle
+  unreadable; it makes the log self-recorded. Checking a bundle contacts no network host.
 
 ### Files (built-in editor)
 
@@ -262,6 +274,95 @@ a server restart ends them.
 - `DELETE /api/sessions/:id/terminals/:terminalId` → `TerminalInfo`; kills the process.
   Exited terminals stay listed with `status: "exited"`.
 
+### Live interview rooms
+
+The candidate's side of a live interview ([room-protocol.md](room-protocol.md)). One room at a
+time. Fledge contacts no network host for rooms until `POST /api/room/join`, and then only the
+service named in that call or in `FLEDGE_ROOM_SERVICE` (an origin: `https://host[:port]`, or
+`http://` on `localhost`, `127.0.0.1` or `[::1]` for local development). There is no default
+service. Every route answers the current `RoomView` (in `packages/core/src/api.ts`); `/ws/room`
+pushes it on every change.
+
+- `GET /api/room` → `RoomView`. `phase: "idle"` when there is no room.
+- `POST /api/room/join` `{ code, displayName, service? }` → `RoomView` (phase `connecting`, soon
+  `waiting`). Fledge normalises the code first (400 `room_code_malformed` if it cannot be one),
+  fetches the service's published witness keys, and calls the service's `POST /v1/join`. Errors:
+  400 `room_service_missing` (no service given or set), 400 `room_service_invalid` (not an allowed
+  origin), 404 `room_code_invalid`, 429 `room_rate_limited`, 502 `room_service_error`, 409
+  `room_busy` (already in a room that has not ended). `displayName` is 1 to 64 characters, no
+  control characters, no space at either end. Joining shares nothing but the code, the name and
+  Fledge's version.
+- `POST /api/room/consent` `{ descriptorHash }` → `RoomView` (phase `live`). Send the
+  `consent.descriptorHash` of the descriptor the screen showed. 409 `room_consent_mismatch` when a
+  newer descriptor has replaced it (show the new one), 409 `room_consent_refused` when Fledge
+  refuses this descriptor (`consent.refused` says why), 409 `room_wrong_phase` outside phase
+  `consent`. On success Fledge creates a new git workspace under the practice folder
+  (`<practice>/interview-<company>-<time>/`, holding a `fledge.task.json` made from the
+  descriptor's task text), starts a new session there (seq 0 `session.start`, seq 1 `room.joined`
+  with the descriptor and its hash), and only then starts sharing. The session is an ordinary
+  session for every other route (terminals, files, tests, notes, report).
+- `POST /api/room/decline` `{ reason? }` → `RoomView` (phase `ended`, `ended.reason: "declined"`).
+  Phase `consent` only. Nothing is shared; the room ends for everyone.
+- `POST /api/room/pause` → `RoomView` (phase `paused`). Records `room.paused`; from then on only
+  each event's hash goes to the room. Phase `live` only.
+- `POST /api/room/resume` → `RoomView` (phase `live`). Sends the content of everything recorded
+  while paused, then records `room.resumed`. Phase `paused` only.
+- `POST /api/room/leave` `{ reason? }` → `RoomView`. In the waiting room: leaves it (phase
+  `ended`, reason `left_waiting`). Admitted but not consented: ends the room, nothing shared. Live
+  or paused: ends the interview for everyone (`candidate_left`): Fledge records `room.ended` and
+  ends the session, sends the rest of the log and waits for the certificate (phase `ending`, then
+  `ended`). `POST /api/sessions/:id/end` on the room's session does the same as leave.
+- `POST /api/room/dismiss` → `RoomView` (phase `idle`). Clears an `ended` room, or stops waiting
+  in `ending` for a certificate that has not come (the session stays, without a certificate).
+
+`RoomView` fields: `phase`; `service` (`origin`, `name` from the descriptor, `keysPinned`,
+`keysProblem`); `interviewId`, `participantId`, `displayName`; `company` (`{ name }`, all a
+waiting candidate learns); `serviceState` (the room's state as the service last said); `consent`
+(`{ descriptor, descriptorHash, receivedAt, refused, warnings }`); `roster` (`{ version,
+participants: [{ id, role, displayName, connected }], acknowledgedVersion }`); `rosterChanges`
+(who joined or left since consent); `timer` (`{ endsAt, from, sentAt }`); `questions` and
+`snippets` (`{ messageId, from, text, sentAt, seq }`, snippets also `language`); `fileViews` (`{
+view, path, by, status, at, seq }`); `pause` (`{ since, eventsWhilePaused }` or null);
+`connection` (`{ status, attempt, nextAttemptAt, lastCloseCode }`); `witness` (`{ sessionId,
+lastSeq, sentThroughSeq, receiptsThroughSeq, contentPending, certificate }`); `session` (`{ id,
+workspaceRoot }`); `ended` (`{ reason, by, at, message }`); `lastError` (`{ code, message, at }`);
+`updatedAt`.
+
+What Fledge does with what the room sends, without asking the user: it answers pings; it records
+and shows questions, snippets and timer changes (a snippet is never applied, typed or copied by
+Fledge, and a timer reaching zero does nothing); it records and acknowledges roster changes; it
+answers file requests under the sharing rules (only files git would track, never secret-named
+ones, at most 1 MB, text only, secrets redacted), recording each one as `room.file_viewed`; it
+records the end. It refuses every other message type.
+
+**What the room screens must handle.** Every `phase`, and within them:
+
+- `joining`, `connecting`: a spinner; the join call can fail with the errors above.
+- `waiting`: only `company.name`; say the interviewer must let them in. Leave is possible.
+- `consent`: `consent` null for a moment, then the descriptor. Show every field: company,
+  service name and origin, everyone in `descriptor.participants` with their role, what is shared
+  (`shared.workspaceFiles` decides whether interviewers may open files), `retentionDays`, the
+  task, the agent policy. Show every `warnings` entry (for now always the unknown-keys warning).
+  If `refused` is set, show it and offer only leave. If a new descriptor arrives (the
+  `descriptorHash` changes, usually because someone joined), show the change. Consent sends the
+  shown hash; decline and leave are always possible.
+- `starting`: a short wait while the workspace and session are made.
+- `live`: the session's own screens, plus the room: roster with changes called out
+  (`rosterChanges`), questions, snippets with a copy button and a warning not to run what they
+  do not understand, the timer as a countdown (it enforces nothing), files viewed, pause and
+  leave. Tell the candidate before pausing that pause is not off the record.
+- `paused`: what staff can and cannot see; resume and leave.
+- `connection.status` in any phase: `reconnecting` (with `nextAttemptAt`): work goes on and is
+  sent later, arriving late; `closed`.
+- `ending`: sending the rest of the log and waiting for the certificate; `dismiss` stops waiting.
+- `ended`: `ended.message` and `ended.reason` (`interviewer_ended`, `candidate_left`, `expired`,
+  `service_ended`, `denied`, `declined`, `left_waiting`, `stopped` when witnessing stopped, `lost`
+  when the room refused the connection). A `stopped` room keeps its session recording on this
+  machine; the candidate can carry on or end it. `witness.certificate` says whether a certificate
+  came. Dismiss returns to idle; join may start a new room.
+- `lastError` at any time: show it without blocking.
+- The report's `trust` once the session has ended.
+
 ## WebSockets
 
 Messages are JSON text frames.
@@ -276,6 +377,13 @@ Server to client only (`EventStreamMessage`):
 
 To resume after a disconnect, reconnect with `afterSeq` set to the last seq you received.
 Ending the session arrives as a `session.end` event; the socket stays open.
+
+### `/ws/room`
+
+Server to client only (`RoomStreamMessage`): `{ "type": "room", "room": RoomView }`, first on
+connect, then after every change to the room (coalesced, at most one per event-loop turn). The
+client sends nothing. It always carries the whole view, so a client that reconnects needs nothing
+else.
 
 ### `/ws/terminals/:terminalId`
 
@@ -325,8 +433,8 @@ cut at 16 KB before hashing. The events table rejects UPDATE and DELETE.
 | `room.ended` | `{ reason, by }` |
 
 The `room.*` types (source `room`) record a live interview room and are written only in a room
-session ([room-protocol.md](room-protocol.md); no room code ships yet). `from`, `by` and
-`participant` are `{ id, role, displayName }`. Scoring ignores them.
+session ([room-protocol.md](room-protocol.md), and Rooms below). `from`, `by` and `participant` are
+`{ id, role, displayName }`. Scoring ignores them, and they never set `firstActivityAt`.
 
 For a timeline: `tool.call` with `kind: "approval"` is a permission prompt; `tool.call` with a
 `tool` starting `launch:` is the user opening a terminal; `tool.result.approval.latencyMs` is how
@@ -361,8 +469,19 @@ have no `terminalId`.
 display order, each `{ key, label, score | null, weight, evidence[] }`), `metrics` (`{ key, label,
 value, unit: "count" | "percent" | "seconds" | "boolean", detail }`), `keyMoments` (`{ seq, ts,
 kind: "strength" | "concern" | "neutral", title, detail }`, link them to events by `seq`),
-`toolUse` (`{ label, share }`), `chain` (`{ checked, firstBrokenSeq, reason }`), `selfRecorded:
-true` and `generatedAt`. A null score means the session gave nothing to measure it by, or its log
+`toolUse` (`{ label, share }`), `chain` (`{ checked, firstBrokenSeq, reason }`), `trust`,
+`selfRecorded` and `generatedAt`.
+
+**Trust.** `trust` is `{ level, reasons, caveats, failure, signedBy }` from `assessTrust`
+([room-protocol.md 17](room-protocol.md#17-trust-levels)). `level` is `self-recorded` for every
+session recorded outside a live room, and for a room session whose witness does not verify (then
+`failure` is `{ code, seq, message }`, the first check that failed). `witnessed` means a rooms
+service whose keys are pinned in this copy of Fledge signed for every event as it arrived.
+`witnessed-unknown-service` means the same but with keys fetched from a service the user chose;
+`signedBy.origin` names it and `reasons` say plainly that anyone can run such a service. `hosted` is
+reserved. `reasons` and `caveats` are plain sentences to show as they are (late events, pauses,
+dropped connections, clock differences). `selfRecorded` is true exactly when `level` is
+`self-recorded`. None of the levels means the work was done as shown. A null score means the session gave nothing to measure it by, or its log
 failed verification (below); the overall score needs at least two measured skills.
 `code_quality` is always null for now.
 

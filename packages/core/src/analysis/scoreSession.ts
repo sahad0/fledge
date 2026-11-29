@@ -15,7 +15,7 @@ import { analyzeEvents, type SessionAnalysis } from "./analyzeEvents.ts";
 import { SCORING } from "./calibration.ts";
 
 /** A report without the parts the server adds when it serves one. */
-export type ScoredSession = Omit<Report, "generatedAt" | "chain" | "notes">;
+export type ScoredSession = Omit<Report, "generatedAt" | "chain" | "notes" | "trust">;
 
 const SKILL_LABELS: Record<SkillKey, string> = {
   verification: "Verification",

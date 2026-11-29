@@ -12,6 +12,9 @@ import {
   CreateTerminalRequest,
   DeleteAllRequest,
   InspectWorkspaceRequest,
+  RoomConsentRequest,
+  RoomJoinRequest,
+  RoomReasonRequest,
   UpdateNoteRequest,
   WriteFileRequest,
   type ApiErrorBody,
@@ -24,7 +27,6 @@ import {
 import type { z } from "zod";
 
 import type { ServerConfig } from "./config.ts";
-import { inspectBundle } from "./bundle.ts";
 import { ApiError } from "./errors.ts";
 import { createPracticeWorkspace, listLibrary } from "./library.ts";
 import { MCP_TOOL_NAMES } from "./mcp.ts";
@@ -278,7 +280,35 @@ export function createRequestHandler(options: {
       sendJson(res, 200, body);
     }),
     route("GET", "/api/sessions/:id/report", async ({ res, params }) => {
-      sendJson(res, 200, service.report(params.id!));
+      sendJson(res, 200, await service.report(params.id!));
+    }),
+    route("GET", "/api/room", async ({ res }) => {
+      sendJson(res, 200, service.room.view());
+    }),
+    route("POST", "/api/room/join", async ({ req, res }) => {
+      const body = validate(RoomJoinRequest, await readBody(req, API_BODY_LIMIT));
+      sendJson(res, 200, await service.room.join(body));
+    }),
+    route("POST", "/api/room/consent", async ({ req, res }) => {
+      const body = validate(RoomConsentRequest, await readBody(req, API_BODY_LIMIT));
+      sendJson(res, 200, await service.room.consent(body.descriptorHash));
+    }),
+    route("POST", "/api/room/decline", async ({ req, res }) => {
+      const body = validate(RoomReasonRequest, (await readBody(req, API_BODY_LIMIT)) ?? {});
+      sendJson(res, 200, await service.room.decline(body.reason ?? null));
+    }),
+    route("POST", "/api/room/pause", async ({ res }) => {
+      sendJson(res, 200, await service.room.pause());
+    }),
+    route("POST", "/api/room/resume", async ({ res }) => {
+      sendJson(res, 200, await service.room.resume());
+    }),
+    route("POST", "/api/room/leave", async ({ req, res }) => {
+      const body = validate(RoomReasonRequest, (await readBody(req, API_BODY_LIMIT)) ?? {});
+      sendJson(res, 200, await service.room.leave(body.reason ?? null));
+    }),
+    route("POST", "/api/room/dismiss", async ({ res }) => {
+      sendJson(res, 200, await service.room.dismiss());
     }),
     route("GET", "/api/sessions/:id/task", async ({ res, params }) => {
       sendJson(res, 200, { task: store.requireSession(params.id!).task });
@@ -308,7 +338,7 @@ export function createRequestHandler(options: {
       sendJson(res, 200, service.deleteNote(params.id!, params.noteId!));
     }),
     route("GET", "/api/sessions/:id/bundle", async ({ res, params }) => {
-      const bundle = service.bundle(params.id!);
+      const bundle = await service.bundle(params.id!);
       res.setHeader(
         "content-disposition",
         `attachment; filename="${bundleFileName(bundle.session.taskId ?? bundle.session.title, bundle.session.createdAt)}"`,
@@ -320,7 +350,7 @@ export function createRequestHandler(options: {
         tooLarge: "This bundle is larger than 20 MB, the most Fledge opens.",
         notJson: new ApiError(400, "invalid_bundle", "This file is not JSON, so it is not a Fledge report bundle."),
       });
-      sendJson(res, 200, inspectBundle(body));
+      sendJson(res, 200, await service.inspectBundle(body));
     }),
     route("GET", "/api/sessions/:id/files/tree", async ({ res, params }) => {
       sendJson(res, 200, await service.fileTree(params.id!));

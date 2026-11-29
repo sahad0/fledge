@@ -1,8 +1,9 @@
 # Privacy and data
 
-The free version of Fledge runs entirely on your machine. There is no Fledge server, no account
-and no telemetry. This page lists exactly what is recorded, where it is kept, what can leave your
-machine and how to delete it.
+Fledge runs on your machine. There is no Fledge account and no telemetry. Nothing leaves your
+machine unless you export a report, or you join a live interview with a code and agree to share
+(see [Live interview rooms](#live-interview-rooms)). This page lists exactly what is recorded, where
+it is kept, what can leave your machine and how to delete it.
 
 ## What is recorded
 
@@ -20,7 +21,7 @@ During a session Fledge writes an event log. Each event has a time, a type and d
 | Commit | The commit hash, its subject line and the number of files changed |
 | Terminal opened | Which kind of terminal you opened (Claude Code, Codex, Gemini or a shell) |
 | Session end | Why it ended |
-| Room events | Only in a live interview room (Fledge for Teams, specified in [room-protocol.md](room-protocol.md) but not built yet): what you consented to, who joined or left, questions, snippets and timer changes from the interviewer, when you paused sharing, which files an interviewer viewed, and when the room ended |
+| Room events | Only in a live interview room (see [Live interview rooms](#live-interview-rooms)): what you consented to, who joined or left, questions, snippets and timer changes from the interviewer, when you paused sharing, which files an interviewer viewed, and when the room ended |
 
 **Paths.** Before an event is stored, your workspace folder's full path is replaced with
 `<workspace>` and your home folder with `~` everywhere in it, and a path inside the workspace
@@ -75,9 +76,10 @@ session log: a leading space does not hide a command from Fledge.
 
 | What | Where |
 | --- | --- |
-| Event log, sessions, workspace copies, notes | `~/.fledge/fledge.sqlite` (plus `fledge.sqlite-wal` and `fledge.sqlite-shm` beside it) |
+| Event log, sessions, workspace copies, notes; for an interview, the witness's receipts and certificate and the rooms service's public keys | `~/.fledge/fledge.sqlite` (plus `fledge.sqlite-wal` and `fledge.sqlite-shm` beside it) |
 | Claude Code hook settings and shell hook files for each session | `~/.fledge/sessions/<session id>/` |
 | Practice workspaces | `~/Fledge/practice/<task>-<time>/` |
+| Interview workspaces | `~/Fledge/practice/interview-<company>-<time>/` |
 | Exported report files | Wherever you save them |
 
 On Windows `~` is your user folder, such as `C:\Users\<you>`. Set `FLEDGE_HOME` to move the first
@@ -86,10 +88,11 @@ they are; Fledge only writes to them when you save in its editor.
 
 ## What leaves your machine
 
-Fledge itself sends nothing. Its server listens on `127.0.0.1` only, so other computers on your
-network cannot reach it, and it refuses browser requests from other websites.
+Fledge sends nothing on its own. Its server listens on `127.0.0.1` only, so other computers on your
+network cannot reach it, and it refuses browser requests from other websites. The only time Fledge
+itself contacts another computer is a live interview you join (below).
 
-Two things can still leave your machine:
+Two other things can leave your machine:
 
 - **Your agent tools.** Claude Code and any other agent you run talk to their own providers under
   your own account and their own terms. Fledge does not change what they send.
@@ -100,6 +103,67 @@ Two things can still leave your machine:
   paths, which often include your user name. Read the file before you send it; it is plain JSON.
 
 A printed report holds the same report you see, without the app's top bar and editing controls.
+
+## Live interview rooms
+
+A company can run a live interview through a rooms service. You join with a code they give you.
+Fledge has no rooms service set by default: it contacts one only when you start a join, and only
+the one named in that join or in `FLEDGE_ROOM_SERVICE`. The full protocol is in
+[room-protocol.md](room-protocol.md).
+
+**When you join.** Fledge sends the rooms service the code, the name you typed, and Fledge's name
+and version. It also downloads the service's public witness keys. The service answers with the
+company's name. Nothing from any of your sessions is sent.
+
+**While you wait, and while the consent request is on screen.** Nothing from your sessions is
+sent. The service knows you are connected. If you decline or leave, nothing more is sent, ever.
+
+**What you are asked to agree to.** The consent request lists the company, the rooms service,
+everyone in the room by name and role, whether interviewers may open files in your workspace, how
+many days the company keeps what you share, the task and the rules for agents. Fledge shows all of
+it. It refuses a request it would have to change to record, or one that names a different service
+or interview.
+
+**After you consent.** Fledge makes a new folder for the interview, starts a new session there and
+shares only that session. Your other sessions are never sent. These go to the rooms service, which
+relays them to the people in the room you were shown. Someone who joins later gets nothing until
+Fledge has recorded their arrival in your log and listed them for you. What is sent:
+
+- Every event of the interview session, as it is recorded: the same events listed at the top of
+  this page, as they are stored (secrets redacted, your folder paths replaced, each text cut at
+  16 KB). That includes your prompts, the agent's replies and tool output, diffs, and what
+  commands printed.
+- Files from the interview folder that an interviewer asks for, one at a time, and only if the
+  consent said files are shared: only files git would track, never files with secret-looking
+  names, nothing over 1 MB, no binary files, and secrets redacted by the same patterns. Every
+  request, whatever the answer, is recorded in your log.
+- That you paused or resumed, that you saw who joined or left, and the end.
+
+Never sent: other sessions, the terminal screen or raw terminal output, keystrokes, your screen,
+your clipboard, files outside the interview folder, or anything while you have not consented. No
+message from the room can run a command, change a file or read outside the interview folder. A
+snippet an interviewer sends is shown for you to copy; Fledge never applies it.
+
+**Pause.** While sharing is paused, Fledge sends only each event's number and hash. Interviewers
+learn that you paused and since when, how many events you recorded since, and when the latest one
+was. They see no content and cannot open files. Pause is not off the record: everything recorded
+while paused is sent in full when you resume, or when the interview ends, and it is in your report.
+
+**At the end.** When the interviewer ends the interview, or you leave, or you end the session,
+Fledge records the end, sends the rest of the log and asks for a certificate.
+
+**What the rooms service keeps.** The service receives everything above, and its operator can see
+it. It signs a receipt for each event and a certificate at the end, and Fledge keeps those with
+your session. The company keeps what you shared for the number of days the consent named. The
+rooms service built with Fledge deletes the shared events, the consent, the certificate, names and
+notes when that time is up, and keeps the receipts (hashes, numbers, times and the session id),
+the certificate's hash, and the interview's own settings. Interviewer notes stay with the service
+and never reach your machine. Deleting your session in Fledge does not delete the company's copy;
+ask them.
+
+**On your machine.** The receipts, the certificate and the service's public keys are kept in
+`fledge.sqlite` with the session. The room token that lets Fledge reconnect is kept in memory only
+and is gone when Fledge stops.
 
 A local MCP endpoint lets an agent on your own machine read your sessions and reports. It needs a
 token that Fledge creates fresh at every start (or that you fix with `FLEDGE_MCP_TOKEN`). The
@@ -141,14 +205,18 @@ score.
 
 A passing check shows the log was not edited after it was written. It does not show that the
 session happened the way it looks: the log is recorded on the candidate's own machine, and someone
-who controls that machine could produce a log of work they did not do. That is why every report
-is labelled self-recorded.
+who controls that machine could produce a log of work they did not do. That is why a report is
+labelled self-recorded. A session from a live interview can be labelled witnessed: a rooms service
+received each event as it was recorded and signed for it. That shows when each event existed and
+that none changed since, not that the work was done as shown. If this copy of Fledge does not have
+the service's keys built in, the label says the log was signed by a service it does not know.
 
 ## Deleting data
 
 - **A note**: delete it from the report.
 - **One session**: once it has ended, delete it from the session list or its report. This removes
-  its events, notes, workspace hashes and its files under `~/.fledge/sessions`. A session that is
+  its events, notes, workspace hashes, an interview's receipts and certificate, and its files
+  under `~/.fledge/sessions`. A session that is
   still recording has to be ended first. Single events inside a session can never be edited or
   removed; a session goes as a whole.
 - **Everything**: under "Your data" on the home page, delete all sessions after typing a

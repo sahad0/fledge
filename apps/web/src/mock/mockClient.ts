@@ -65,7 +65,14 @@ function folderProblem(path: string): InspectWorkspaceResponse["problem"] {
 /** The mock's report: the shared scoring code plus the fields the server fills in. */
 function reportFor(detail: SessionDetail, events: ReadonlyArray<FledgeEvent>, notes: ReadonlyArray<CandidateNote>): Report {
   const scored = scoreSession(detail, events);
-  return { ...scored, chain: { checked: events.length, firstBrokenSeq: null, reason: null }, notes: [...notes], generatedAt: new Date().toISOString() };
+  return {
+    ...scored,
+    // The mock has no live rooms, so every session is self-recorded, as the server says for one recorded outside a room.
+    trust: { level: "self-recorded", reasons: ["Recorded on the candidate's own machine. No third party witnessed it."], caveats: [], failure: null, signedBy: null },
+    chain: { checked: events.length, firstBrokenSeq: null, reason: null },
+    notes: [...notes],
+    generatedAt: new Date().toISOString(),
+  };
 }
 
 /** Compares what the server's `reportMatches` compares, minus the timestamp and notes. */

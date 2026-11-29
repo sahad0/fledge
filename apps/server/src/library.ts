@@ -55,10 +55,15 @@ export async function copyTaskToRepo(source: string, destination: string, messag
     recursive: true,
     filter: (path) => !SKIPPED.has(basename(path)),
   });
-  await gitCommitOnce(target, ["init", "--quiet"]);
-  await gitCommitOnce(target, ["add", "-A"]);
-  await gitCommitOnce(target, ["commit", "--quiet", "-m", message]);
+  await initRepoWithCommit(target, message);
   return target;
+}
+
+/** Makes `dir` a git repository holding its current files in one commit. No git config is written. */
+export async function initRepoWithCommit(dir: string, message: string): Promise<void> {
+  await gitCommitOnce(dir, ["init", "--quiet"]);
+  await gitCommitOnce(dir, ["add", "-A"]);
+  await gitCommitOnce(dir, ["commit", "--quiet", "-m", message]);
 }
 
 async function readLibraryTask(dir: string): Promise<LibraryTask["task"]> {

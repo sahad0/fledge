@@ -67,6 +67,26 @@ const SCHEMA = `
     updated_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS notes_by_session ON notes (session, created_at);
+
+  -- A session recorded in a live interview room: which room and service, the service's published
+  -- witness keys as fetched when joining, and the certificate once it arrives.
+  CREATE TABLE IF NOT EXISTS room_sessions (
+    session TEXT PRIMARY KEY REFERENCES sessions (id),
+    interview_id TEXT NOT NULL,
+    service_origin TEXT NOT NULL,
+    service_name TEXT NOT NULL,
+    key_set TEXT,
+    certificate TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  -- The witness's signed receipts, one per seq, stored exactly as received.
+  CREATE TABLE IF NOT EXISTS room_receipts (
+    session TEXT NOT NULL REFERENCES sessions (id),
+    seq INTEGER NOT NULL,
+    receipt TEXT NOT NULL,
+    PRIMARY KEY (session, seq)
+  ) WITHOUT ROWID;
 `;
 
 /** Columns added after the first release, for databases created before them. */

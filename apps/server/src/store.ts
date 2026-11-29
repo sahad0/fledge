@@ -15,6 +15,10 @@ import {
   type SessionSummary,
   type Task,
   type UnhashedEvent,
+  type BundleWitness,
+  type WitnessCertificate,
+  type WitnessKeySet,
+  type WitnessReceipt,
 } from "@fledge/core";
 import { findChainBreak, hashEvent } from "@fledge/core/node";
 
@@ -84,6 +88,20 @@ export interface SnapshotEntry {
 export type Snapshot = Map<string, SnapshotEntry>;
 export type SnapshotKind = "start" | "last";
 
+/** A session recorded in a live interview room (docs/room-protocol.md). */
+export interface RoomSessionRecord {
+  readonly session: string;
+  readonly interviewId: string;
+  /** The service the candidate joined through, as an origin. */
+  readonly serviceOrigin: string;
+  /** The service's name from the consent descriptor. */
+  readonly serviceName: string;
+  /** The service's published witness keys as fetched when joining; null if the fetch failed. */
+  readonly keySet: WitnessKeySet | null;
+  readonly certificate: WitnessCertificate | null;
+  readonly createdAt: string;
+}
+
 export interface NewSession {
   readonly id: string;
   readonly title: string;
@@ -103,7 +121,7 @@ const SESSION_COLUMNS = `
   (SELECT COUNT(*) FROM events e WHERE e.session = s.id) AS event_count,
   (SELECT MAX(seq) FROM events e WHERE e.session = s.id) AS last_seq,
   (SELECT ts FROM events e WHERE e.session = s.id AND e.type NOT IN ('session.start', 'session.end')
-    ORDER BY seq LIMIT 1) AS first_activity_at
+    AND e.type NOT LIKE 'room.%' ORDER BY seq LIMIT 1) AS first_activity_at
 `;
 
 const clampLimit = (limit: number | undefined, fallback: number, max: number) =>
@@ -176,7 +194,7 @@ export class Store extends EventEmitter<{ event: [FledgeEvent] }> {
     transaction(this.#db, () => {
       for (const id of ids) {
         this.#db.prepare("INSERT INTO deleting_sessions (session) VALUES (?)").run(id);
-        for (const table of ["events", "recorded_items", "snapshots", "notes"]) {
+        for (const table of ["events", "recorded_items", "snapshots", "notes", "room_receipts", "room_sessions"]) {
           this.#db.prepare(`DELETE FROM ${table} WHERE session = ?`).run(id);
         }
         this.#db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
@@ -572,6 +590,88 @@ export class Store extends EventEmitter<{ event: [FledgeEvent] }> {
   deleteNote(sessionId: string, noteId: string): void {
     this.#db.prepare("DELETE FROM notes WHERE session = ? AND id = ?").run(sessionId, noteId);
     this.#emptyLog();
+  }
+
+  /** The home folder event paths are scrubbed against (`~`); null when none. */
+  get scrubHome(): string | null {
+    return this.#home;
+  }
+
+  // Live interview rooms ----------------------------------------------------------------------
+
+  createRoomSession(record: Omit<RoomSessionRecord, "certificate">): void {
+    this.#db
+      .prepare(
+        `INSERT INTO room_sessions (session, interview_id, service_origin, service_name, key_set, certificate, created_at)
+         VALUES (?, ?, ?, ?, ?, NULL, ?)`,
+      )
+      .run(
+        record.session,
+        record.interviewId,
+        record.serviceOrigin,
+        record.serviceName,
+        record.keySet === null ? null : JSON.stringify(record.keySet),
+        record.createdAt,
+      );
+  }
+
+  getRoomSession(sessionId: string): RoomSessionRecord | null {
+    const row = this.#db.prepare("SELECT * FROM room_sessions WHERE session = ?").get(sessionId) as
+      | { session: string; interview_id: string; service_origin: string; service_name: string; key_set: string | null; certificate: string | null; created_at: string }
+      | undefined;
+    if (row === undefined) return null;
+    return {
+      session: row.session,
+      interviewId: row.interview_id,
+      serviceOrigin: row.service_origin,
+      serviceName: row.service_name,
+      keySet: row.key_set === null ? null : (JSON.parse(row.key_set) as WitnessKeySet),
+      certificate: row.certificate === null ? null : (JSON.parse(row.certificate) as WitnessCertificate),
+      createdAt: row.created_at,
+    };
+  }
+
+  setRoomKeySet(sessionId: string, keySet: WitnessKeySet): void {
+    this.#db.prepare("UPDATE room_sessions SET key_set = ? WHERE session = ?").run(JSON.stringify(keySet), sessionId);
+  }
+
+  setRoomCertificate(sessionId: string, certificate: WitnessCertificate): void {
+    this.#db.prepare("UPDATE room_sessions SET certificate = ? WHERE session = ?").run(JSON.stringify(certificate), sessionId);
+  }
+
+  /** Stores receipts; a seq already stored keeps its first receipt (a receipt never changes). */
+  addRoomReceipts(sessionId: string, receipts: ReadonlyArray<WitnessReceipt>): void {
+    transaction(this.#db, () => {
+      const insert = this.#db.prepare("INSERT INTO room_receipts (session, seq, receipt) VALUES (?, ?, ?) ON CONFLICT DO NOTHING");
+      for (const receipt of receipts) insert.run(sessionId, receipt.seq, JSON.stringify(receipt));
+    });
+  }
+
+  roomReceipts(sessionId: string): WitnessReceipt[] {
+    const rows = this.#db.prepare("SELECT receipt FROM room_receipts WHERE session = ? ORDER BY seq").all(sessionId) as Array<{ receipt: string }>;
+    return rows.map((row) => JSON.parse(row.receipt) as WitnessReceipt);
+  }
+
+  /** A room session's bundle section; null for a session recorded outside a room. */
+  roomWitness(sessionId: string): BundleWitness | null {
+    const room = this.getRoomSession(sessionId);
+    if (room === null) return null;
+    return { format: "fledge.witness", v: 1, receipts: this.roomReceipts(sessionId), certificate: room.certificate };
+  }
+
+  /** Every service key set fetched while joining a room on this machine, newest first, one per origin. */
+  knownRoomKeySets(): Array<{ origin: string; keySet: WitnessKeySet }> {
+    const rows = this.#db
+      .prepare("SELECT service_origin, key_set FROM room_sessions WHERE key_set IS NOT NULL ORDER BY created_at DESC")
+      .all() as Array<{ service_origin: string; key_set: string }>;
+    const seen = new Set<string>();
+    const out: Array<{ origin: string; keySet: WitnessKeySet }> = [];
+    for (const row of rows) {
+      if (seen.has(row.service_origin)) continue;
+      seen.add(row.service_origin);
+      out.push({ origin: row.service_origin, keySet: JSON.parse(row.key_set) as WitnessKeySet });
+    }
+    return out;
   }
 
   getSnapshotEntry(sessionId: string, kind: SnapshotKind, path: string): SnapshotEntry | null {

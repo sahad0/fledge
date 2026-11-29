@@ -9,6 +9,8 @@ import { findChainBreak, hashEvent } from "../node.ts";
 import { ConsentDescriptor, hashConsent } from "./consent.ts";
 import { eventHash, sha256HexAsync, toHex, utf8 } from "./crypto.ts";
 import { generateJoinCode, normalizeJoinCode } from "./joinCode.ts";
+import { sanitizeData } from "../hygiene.ts";
+import { checkDescriptorSanitizing } from "./sanitizing.ts";
 import { assessTrust } from "./trust.ts";
 import { buildTestVectors, vectorFileText } from "./vectors.ts";
 import { receiptHash, signingBytes, verifyWitness, type WitnessPublicKey } from "./witness.ts";
@@ -107,6 +109,24 @@ describe("committed test vectors", () => {
       const trust = await assessTrust({ events, witness, trustedKeys: keys });
       expect(trust.level, vector.name).toBe(vector.expected.level);
       expect(trust.reasons.length, vector.name).toBeGreaterThan(0);
+    }
+  });
+
+  it("hygiene: sanitising gives the expected text, and descriptors survive or not as listed", () => {
+    const file = read("hygiene.json") as unknown as {
+      texts: { name: string; text: string; sanitized: string; unchanged: boolean }[];
+      descriptors: { name: string; descriptor: unknown; survives: boolean; changed: string[] }[];
+    };
+    expect(file.texts.length).toBeGreaterThanOrEqual(15);
+    for (const vector of file.texts) {
+      expect((sanitizeData({ text: vector.text }) as { text: string }).text, vector.name).toBe(vector.sanitized);
+      expect(vector.unchanged, vector.name).toBe(vector.text === vector.sanitized);
+    }
+    expect(file.descriptors.some((vector) => vector.survives)).toBe(true);
+    expect(file.descriptors.some((vector) => !vector.survives)).toBe(true);
+    for (const vector of file.descriptors) {
+      ConsentDescriptor.parse(vector.descriptor);
+      expect(checkDescriptorSanitizing(vector.descriptor), vector.name).toEqual({ ok: vector.survives, changed: vector.changed });
     }
   });
 

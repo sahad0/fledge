@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { FledgeEvent } from "../events.ts";
 import { ConsentDescriptor, DisplayName, IsoTime, Participant, ParticipantRole, RoomId } from "./consent.ts";
+import { isAllowedRoomSocketUrl } from "./origin.ts";
 import { EndReason, Hex64, WitnessCertificate, WitnessReceipt } from "./witness.ts";
 
 export const ROOM_PROTOCOL_VERSION = 1;
@@ -44,6 +45,9 @@ export const ROOM_LIMITS = {
 } as const;
 
 // Envelope ---------------------------------------------------------------------------------------
+
+/** A room token: at least 256 random bits as base64url, so 43 to 256 characters. */
+export const RoomToken = z.string().regex(/^[A-Za-z0-9_-]{43,256}$/);
 
 export const MessageId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
@@ -128,7 +132,6 @@ export const ROOM_ERROR_CODES = [
   "too_large",
   "rate_limited",
   "not_live",
-  "paused",
   "consent_required",
   "consent_mismatch",
   "wrong_session",
@@ -168,7 +171,7 @@ export const Hello = message(
     protocol: z.literal(ROOM_PROTOCOL_VERSION),
     role: ParticipantRole,
     /** The room token from `POST /v1/join` (candidate) or from the service's signed-in API (staff). */
-    token: z.string().regex(/^[A-Za-z0-9_-]{32,256}$/),
+    token: RoomToken,
     client: z.object({ name: z.string().min(1).max(64), version: z.string().min(1).max(64) }),
   }),
 );
@@ -509,10 +512,10 @@ export const JoinResponse = z.object({
   interviewId: RoomId,
   participantId: RoomId,
   /** Opaque, at least 256 random bits, base64url. Proves the bearer is this waiting candidate. */
-  token: z.string().regex(/^[A-Za-z0-9_-]{43,256}$/),
+  token: RoomToken,
   tokenExpiresAt: IsoTime,
-  /** `wss://` URL to open next. */
-  wsUrl: z.string().regex(/^wss:\/\/\S+$/),
+  /** `wss://` URL to open next; `ws://` only on a loopback host (`isAllowedRoomSocketUrl`). */
+  wsUrl: z.string().max(2048).refine(isAllowedRoomSocketUrl, "wsUrl must be wss://, or ws:// on localhost, 127.0.0.1 or [::1]"),
   /** Enough to recognise the right interview, and no more (a guessed code learns only this). */
   preview: z.object({ companyName: z.string().min(1).max(200) }),
 });

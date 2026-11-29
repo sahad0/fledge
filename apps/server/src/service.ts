@@ -11,6 +11,7 @@ import {
   eventInput,
   normalizeTask,
   parseTestOutput,
+  PINNED_WITNESS_KEYS,
   TASK_FILE_NAME,
   TaskFile,
   type CandidateNote,
@@ -32,7 +33,8 @@ import {
   type TestOrigin,
   type TestRunResponse,
 } from "@fledge/core";
-import { buildReport } from "./bundle.ts";
+import { buildReport, inspectBundle, type TrustKeys } from "./bundle.ts";
+import { RoomEngine, type RoomEngineOptions } from "./room/engine.ts";
 import { claudeHookSettings } from "./claude.ts";
 import type { ServerConfig } from "./config.ts";
 import { ApiError, sessionEnded } from "./errors.ts";
@@ -65,11 +67,34 @@ export class FledgeService {
   /** The origin hooks post to; set once the server listens. */
   origin = "";
 
-  constructor(config: ServerConfig, store: Store, terminals: TerminalManager) {
+  /** The candidate's side of a live interview room. Idle, and silent, until the user joins one. */
+  readonly room: RoomEngine;
+
+  constructor(config: ServerConfig, store: Store, terminals: TerminalManager, roomOptions: RoomEngineOptions = {}) {
     this.#config = config;
     this.store = store;
     this.terminals = terminals;
     this.recorder = new Recorder(store);
+    this.room = new RoomEngine(
+      {
+        store,
+        practiceDir: config.practiceDir,
+        version: config.version,
+        createSession: (request) => this.createSession(request),
+        endSession: (id, reason) => this.#endNow(id, reason),
+        reconcile: (id) => this.recorder.reconcile(id),
+      },
+      config.roomService,
+      roomOptions,
+    );
+  }
+
+  /** Keys a witness is checked with: the pinned ones, and those of services joined on this machine. */
+  trustKeys(): TrustKeys {
+    return {
+      pinned: PINNED_WITNESS_KEYS,
+      unpinned: this.store.knownRoomKeySets().map(({ origin, keySet }) => ({ origin, keys: keySet.keys })),
+    };
   }
 
   async #readTask(workspaceRoot: string): Promise<Task | null> {
@@ -152,13 +177,24 @@ export class FledgeService {
   async endSession(id: string, reason = "user"): Promise<SessionDetail> {
     const session = this.store.requireSession(id);
     if (session.status === "ended") return session;
+    // Ending a live room's session is leaving the room: the room records its end first.
+    if (await this.room.endingSession(id)) return this.store.requireSession(id);
+    return this.#endNow(id, reason);
+  }
+
+  async #endNow(id: string, reason: string): Promise<SessionDetail> {
+    const session = this.store.requireSession(id);
+    if (session.status === "ended") return session;
     this.terminals.killSession(id);
     return this.recorder.endSession(id, reason);
   }
 
-  report(id: string): Report {
+  report(id: string): Promise<Report> {
     const session = this.store.requireSession(id);
-    return buildReport(session, this.store.allEvents(id), this.store.listNotes(id));
+    return buildReport(session, this.store.allEvents(id), this.store.listNotes(id), {
+      witness: this.store.roomWitness(id) ?? undefined,
+      keys: this.trustKeys(),
+    });
   }
 
   /**
@@ -171,6 +207,7 @@ export class FledgeService {
       throw new ApiError(409, "session_recording", `Session ${id} is still recording; end it before deleting it.`);
     }
     this.terminals.forgetSession(id);
+    this.room.forgetSessions([id]);
     this.store.deleteSessions([id]);
     await rm(join(this.#config.home, "sessions", id), { recursive: true, force: true, maxRetries: 3 });
   }
@@ -179,28 +216,37 @@ export class FledgeService {
   async deleteAll(): Promise<number> {
     const ids = this.store.allSessionIds();
     for (const id of ids) this.terminals.forgetSession(id);
+    this.room.forgetSessions(ids);
     this.store.deleteSessions(ids);
     await rm(join(this.#config.home, "sessions"), { recursive: true, force: true, maxRetries: 3 });
     return ids.length;
   }
 
   /** One JSON document with everything an interviewer needs to open and verify the session. */
-  bundle(id: string): ReportBundle {
+  async bundle(id: string): Promise<ReportBundle> {
     // The absolute path names the OS user and means nothing on the interviewer's machine.
     const stored = this.store.requireSession(id);
     const session: SessionDetail = { ...stored, workspaceRoot: stored.workspaceName };
     const events = this.store.allEvents(id);
     const notes = this.store.listNotes(id);
+    // Only a session recorded in a room has a witness section; any other bundle is as before.
+    const witness = this.store.roomWitness(id);
     return {
       format: BUNDLE_FORMAT,
       formatVersion: BUNDLE_FORMAT_VERSION,
       exportedAt: new Date().toISOString(),
       session,
       events,
-      report: buildReport(session, events, notes),
+      report: await buildReport(session, events, notes, { witness: witness ?? undefined, keys: this.trustKeys() }),
       notes,
       headHash: events.at(-1)?.hash ?? null,
+      ...(witness === null ? {} : { witness }),
     };
+  }
+
+  /** Checks a bundle someone sent, its witness section with the keys this copy trusts. Stores nothing. */
+  inspectBundle(body: unknown) {
+    return inspectBundle(body, this.trustKeys());
   }
 
   listNotes(sessionId: string): CandidateNote[] {

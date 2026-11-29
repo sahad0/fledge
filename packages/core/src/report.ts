@@ -1,4 +1,5 @@
 import type { CandidateNote } from "./notes.ts";
+import type { TrustLevel } from "./room/trust.ts";
 import type { SessionSummary } from "./session.ts";
 
 export const SKILL_KEYS = [
@@ -75,6 +76,21 @@ export interface EvidenceCheck {
   readonly reasons: ReadonlyArray<string>;
 }
 
+/**
+ * The trust level and why, in plain words. A session recorded outside a live room is always
+ * `self-recorded`. Read `level` with `signedBy`: `witnessed-unknown-service` means a service whose
+ * keys are not built into this copy of Fledge signed it, which anyone could have run.
+ */
+export interface ReportTrust {
+  readonly level: TrustLevel;
+  readonly reasons: ReadonlyArray<string>;
+  readonly caveats: ReadonlyArray<string>;
+  /** The first witness check that failed; null without a witness section or when it verified. */
+  readonly failure: { readonly code: string; readonly seq: number | null; readonly message: string } | null;
+  /** Who signed, when the witness verified: the service's name and, if not pinned, where its keys came from. */
+  readonly signedBy: { readonly service: string; readonly pinned: boolean; readonly origin: string | null } | null;
+}
+
 export interface Report {
   readonly session: SessionSummary;
   readonly scoringVersion: string;
@@ -96,8 +112,13 @@ export interface Report {
     readonly firstBrokenSeq: number | null;
     readonly reason: string | null;
   };
-  /** The log was recorded on the candidate's own machine, not attested by a third party. */
-  readonly selfRecorded: true;
+  /**
+   * True unless a witness this copy of Fledge can check vouches for the log, that is unless
+   * `trust.level` is `witnessed`, `witnessed-unknown-service` or `hosted`.
+   */
+  readonly selfRecorded: boolean;
+  /** How far the log can be trusted, from `assessTrust` (docs/room-protocol.md, "Trust levels"). */
+  readonly trust: ReportTrust;
   /** The candidate's own notes, oldest first. Not part of the hash chain. */
   readonly notes: ReadonlyArray<CandidateNote>;
   readonly generatedAt: string;
