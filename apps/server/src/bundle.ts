@@ -57,11 +57,13 @@ export async function trustFor(
       caveats: [],
       failure: null,
       signedBy: null,
+      // The log itself failed; its witness, if any, was not worth checking.
+      check: "none",
     };
   }
   if (witness === undefined || witness === null) {
     // What assessTrust says for a log without a witness; the chain was already checked above.
-    return { level: "self-recorded", reasons: [SELF_RECORDED_REASON], caveats: [], failure: null, signedBy: null };
+    return { level: "self-recorded", reasons: [SELF_RECORDED_REASON], caveats: [], failure: null, signedBy: null, check: "none" };
   }
   return reportTrust(await assessTrust({ events, witness, trustedKeys: keys.pinned, unpinnedServices: keys.unpinned }));
 }

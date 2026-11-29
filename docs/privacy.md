@@ -56,6 +56,26 @@ PowerShell 7, bash and zsh. If Fledge cannot hook a shell (fish or cmd, for exam
 says so, and only file changes and commits are seen there. Anything a command prints is recorded,
 so do not print secrets in a shell tab.
 
+**When a change is recorded, and with which time.** Fledge records a file change you make by hand
+close to when it happens:
+
+- right after each command you run in a Fledge shell tab finishes, before the command itself;
+- within about three seconds for a change from anywhere else (your own editor, a script, a git
+  client). Fledge watches the workspace folder for changes while the session records, and looks
+  only at the files that changed. Where the system offers no folder watching, it looks at the
+  whole workspace every 15 seconds instead;
+- when the agent finishes a turn, and when the session ends, as before.
+
+The time on such an event is when Fledge noticed the change, not the file's modification time.
+Fledge cannot know exactly when you saved, and a modification time is easy to set to anything; the
+moment Fledge noticed is what it actually knows, and it keeps the log in the order things were
+seen. A burst of saves within a second or so is recorded as one change. Editors' scratch files
+(swap files such as `.swp`, backups ending in `~`, lock files such as `.#name`) are never recorded.
+While an agent's tool is changing a file, Fledge leaves that file to the agent's own report, and
+while an agent's shell command runs it waits, so the agent's changes are not recorded as yours.
+Commits are recorded the same way: after every command (yours or the agent's) Fledge checks
+whether git's HEAD moved, and it notices a commit made from outside Fledge within a few seconds.
+
 In bash, Fledge reads each command from the shell's history, so inside a Fledge tab it makes
 history take every command, including a repeated one or one typed with a leading space. When your
 own `HISTCONTROL` would have left such a command out, Fledge removes it from the history again

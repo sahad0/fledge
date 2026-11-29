@@ -93,6 +93,17 @@ describe("trust with a service this copy of Fledge does not know", () => {
     const unknown = await assessTrust({ events, witness, trustedKeys: [] });
     expect(unknown.level).toBe("self-recorded");
     expect(unknown.witness?.failure?.code).toBe("unknown_key");
+    // Not knowing the signer is not a failed check: say so plainly, without suggesting tampering.
+    expect(unknown.check).toBe("unchecked");
+    expect(unknown.reasons.join(" ")).toMatch(/cannot check the witness: it does not know the rooms service that signed this log/);
+    expect(unknown.reasons.join(" ")).toMatch(/The log itself is intact/);
+    expect(unknown.reasons.join(" ")).not.toMatch(/fail|does not verify/);
+    // A check that really fails keeps strong words.
+    const badSig = structuredClone(witness);
+    badSig.receipts[2].receivedAt = "2026-11-02T09:00:51.000Z";
+    const failed = await assessTrust({ events, witness: badSig, trustedKeys: [key.record] });
+    expect(failed).toMatchObject({ level: "self-recorded", check: "failed" });
+    expect(failed.reasons.join(" ")).toMatch(/^The witness check failed: .*may have been changed/);
 
     const unpinned = await assessTrust({ events, witness, trustedKeys: [], unpinnedServices: [{ origin: "https://rooms.example.test", keys: [key.record] }] });
     expect(unpinned.level).toBe("witnessed-unknown-service");

@@ -456,6 +456,17 @@ but `diff` is null, also for agent edits. Every other diff passes the same secre
 event text. When a session ends, Fledge drops its stored copies of workspace files; only hashes
 remain.
 
+**When hand edits and commits are recorded.** A `file.edit` with `actor: "human"` from a change
+made outside the built-in editor is recorded right before the `command.run` of the shell tab
+command that made it, or within about three seconds of a save anywhere else (Fledge watches the
+workspace while the session records; without a watcher it looks every 15 seconds), and always at
+the end of an agent turn and of the session. Its `ts` is when Fledge noticed it. While an agent
+edit tool is changing a file, or an agent shell command runs, Fledge leaves those changes to the
+agent's own hooks. HEAD is checked after every shell tab command and every agent shell command,
+and when `.git` shows a branch moved: a commit the log does not hold is recorded then, with origin
+`user` (shell tab) or `agent` (agent command) when that command line ran `git commit` (however git
+was invoked), else `detected`.
+
 **Terminal attribution.** Events recorded from a Claude terminal's hooks, and every `launch:`
 `tool.call`, carry `data.terminalId`: the `TerminalInfo.id` of the terminal that produced them, so
 a UI can show each agent tab's own state. Events from elsewhere (the editor, the app's test

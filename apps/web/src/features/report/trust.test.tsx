@@ -11,6 +11,7 @@ const SELF: ReportTrust = {
   caveats: [],
   failure: null,
   signedBy: null,
+  check: "none",
 };
 
 const WITNESSED: ReportTrust = {
@@ -39,6 +40,17 @@ const FAILED: ReportTrust = {
   caveats: [],
   failure: { code: "bad_signature", seq: 3, message: "bad signature on receipt 3" },
   signedBy: null,
+  check: "failed",
+};
+
+/** A clean Fledge opening a witnessed file from a service it has never joined. */
+const UNCHECKED: ReportTrust = {
+  level: "self-recorded",
+  reasons: ["This copy of Fledge cannot check the witness: it does not know the rooms service that signed this log, so it has no key to check the signatures with. The log itself is intact: its own tamper check passed. Without a witness it can check, Fledge counts the log as self-recorded."],
+  caveats: [],
+  failure: { code: "unknown_key", seq: null, message: "The witness certificate is signed with a key this copy of Fledge does not trust." },
+  signedBy: null,
+  check: "unchecked",
 };
 
 const text = (trust: ReportTrust) =>
@@ -81,6 +93,19 @@ describe("the report's trust", () => {
     const words = text(UNKNOWN);
     expect(words).toContain("keys fetched from http://127.0.0.1:8099, not built into Fledge");
     expect(words).toContain("Anyone can run such a service.");
+  });
+
+  it("does not read an unknown signer as tampering: plain words, no warning", () => {
+    expect(trustLabel(UNCHECKED)).toEqual({ text: "self-recorded, witness not checkable here", tone: "plain" });
+    // A report saved before `check` existed is read the same way from its failure.
+    const { check: _check, ...older } = UNCHECKED;
+    expect(trustLabel(older)).toEqual({ text: "self-recorded, witness not checkable here", tone: "plain" });
+    expect(trustLabel({ ...FAILED, check: undefined })).toEqual({ text: "self-recorded, witness check failed", tone: "concern" });
+    const markup = renderToStaticMarkup(<TrustSection trust={UNCHECKED} />);
+    expect(markup).not.toContain("text-concern");
+    const words = text(UNCHECKED);
+    expect(words).toContain("Witness not checked here: this copy of Fledge does not know the service that signed it. The log itself is intact.");
+    expect(words).not.toMatch(/failed|Warning/);
   });
 
   it("flags a witness that failed its check", () => {

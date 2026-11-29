@@ -16,6 +16,11 @@ disagree, the code is right and this page has a bug.
   [What is not measured](#what-is-not-measured)).
 - **The score is computed from the log alone.** Anyone with the log gets the same numbers. An
   interviewer who opens an exported report recomputes it with their own copy of Fledge.
+- **The scoring version names the scoring code, not the recorder.** It changes when a formula,
+  weight or threshold changes, so that the same log can give different numbers. A change to what
+  Fledge records (such as noticing hand edits as they happen, instead of at the end of a turn)
+  changes the log a piece of work produces, not what a given log scores; such a change is noted
+  here instead. Where it matters, the change says which measurements it can move.
 
 ## Words used on this page
 
@@ -24,7 +29,13 @@ disagree, the code is right and this page has a bug.
   belongs to no turn.
 - **Agent edit**: a file change made by an agent: Claude Code's Edit, MultiEdit, Write and
   NotebookEdit tools, plus files its shell commands changed. **Hand edit**: any other change to a
-  workspace file, from the built-in editor or from outside Fledge.
+  workspace file, from the built-in editor or from outside Fledge. A hand edit is recorded when
+  Fledge notices it: right after the shell tab command that made it, or within a few seconds of
+  a save elsewhere. Its time is that moment, not the file's modification time (see
+  [privacy.md](privacy.md)). Sessions recorded before this was added noticed hand edits made
+  outside the built-in editor only at the end of an agent turn or of the session, so in those logs
+  such edits carry late times, and a commit made outside a recognised `git commit` line carries the
+  time of that later check.
 - **Test run**: a test command the agent ran or you typed in a Fledge shell tab (Fledge
   recognises node, vitest, jest, pytest, go, cargo, dotnet, bun and npm, pnpm and yarn test
   scripts), or a press of the app's Run tests button. All of these count the same: a test you run
@@ -147,8 +158,9 @@ Where did the work end up?
 | no test run | 35 |
 
 Plus **30** if anything was committed during the session (capped at 100). Commits are seen when
-the agent or you run `git commit` in a Fledge terminal, and when Fledge notices HEAD moved after
-an agent turn or at the end.
+the agent or you run `git commit` in a Fledge terminal (however git is invoked), and whenever
+Fledge notices HEAD moved: after every command in a shell tab or by the agent, within a few seconds
+of a commit made outside Fledge, after an agent turn and at the end.
 Not measured when there was neither a test run nor a commit.
 
 ## The overall score and band
@@ -217,6 +229,27 @@ overall score 83 (6240 / 75), good.
 - Whether the task's checklist was met, except through the tests.
 - Anything outside Fledge: documentation you read, other tools, conversation with an
   interviewer.
+
+## Recording changes that move measurements
+
+**Hand edits and commits recorded as they happen** (scoring version unchanged, `0.3.0`). Before,
+a hand edit made outside the built-in editor (from a shell tab, your own editor or a script) was
+noticed only at the end of an agent turn or of the session, and so was a commit git's output did
+not show (for example `git -c user.name=... commit`). Both now enter the log within seconds, in the
+order they happened. The formulas are the same; for the same work the log is different, and these
+can move:
+
+- **Activity, duration and the 5-minute rule.** A hand edit noticed at the end used to count as
+  the last activity, stretching the active time to the end of the session. Now it counts when it
+  happened, so active time can be shorter, and a short session can now fall under the minimum
+  evidence rule.
+- **Change sets.** A commit closes an open change set as a blind accept when it comes before any
+  test. A commit that used to be recorded at the end, after the last test, now sits where it was
+  made, so a change set it closed before a test is now a blind accept rather than checked. That is
+  what happened.
+- **Key moments** and the timeline show hand edits and commits at their real place.
+
+Counts do not change: the same hand edits and commits are recorded, once each.
 
 ## Changing the numbers
 

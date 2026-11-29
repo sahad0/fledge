@@ -152,7 +152,11 @@ describe("Fledge server, end to end", () => {
     await hook(stop(workspace, "total() now applies SAVE10 and FLAT500 before tax; all 6 tests pass."));
 
     const log = await events();
-    const types = log.map((event) => event.type);
+    // The task file was edited on disk after the start, by nobody on record. Fledge notices such a
+    // hand edit within seconds, so where it lands among the hooks depends on timing: check it apart.
+    const isTaskEdit = (event: FledgeEvent) => event.type === "file.edit" && event.data.path === "fledge.task.json";
+    expect(log.filter(isTaskEdit).map((event) => event.data.actor)).toEqual(["human"]);
+    const types = log.filter((event) => !isTaskEdit(event)).map((event) => event.type);
     expect(types).toEqual([
       "session.start",
       "prompt.submitted",
@@ -169,15 +173,13 @@ describe("Fledge server, end to end", () => {
       "command.run",
       "test.run",
       "agent.response",
-      // The Stop's ground-truth pass: the task file edited on disk after the start, by nobody on record.
-      "file.edit",
     ]);
     const byType = (type: string) => log.filter((event) => event.type === type);
     expect(byType("prompt.submitted")[0]?.source).toBe("user");
     expect(byType("tool.call")[1]?.data).toMatchObject({ tool: "Edit", kind: "other", itemId: "toolu_edit_1" });
     expect(byType("tool.call")[2]?.data).toMatchObject({ tool: "Edit", kind: "approval" });
     expect(byType("tool.result")[1]?.data).toMatchObject({ status: "completed", approval: { decision: "allow" } });
-    const edit = byType("file.edit")[0]!;
+    const edit = byType("file.edit").find((event) => event.data.path === "src/cart.js")!;
     expect(edit.data).toMatchObject({ path: "src/cart.js", actor: "agent", itemId: "toolu_edit_1" });
     expect(edit.data.additions).toBeGreaterThan(5);
     expect(String(edit.data.diff)).toContain("+const DISCOUNTS = {");
@@ -186,9 +188,9 @@ describe("Fledge server, end to end", () => {
     expect(byType("test.run")[1]?.data).toMatchObject({ ok: true, passed: 6, failed: 0, origin: "agent" });
     expect(byType("agent.response")[0]?.data).toMatchObject({ phase: "final" });
     // The agent's own edit was accounted for, so ground truth did not log it again as a human one.
-    expect(byType("file.edit").map((event) => [event.data.path, event.data.actor])).toEqual([
-      ["src/cart.js", "agent"],
+    expect(byType("file.edit").map((event) => [event.data.path, event.data.actor]).sort()).toEqual([
       ["fledge.task.json", "human"],
+      ["src/cart.js", "agent"],
     ]);
 
     await live.waitFor((message) => message.type === "event" && message.event.type === "agent.response");

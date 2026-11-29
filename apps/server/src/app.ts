@@ -92,7 +92,7 @@ export async function startServer(config: ServerConfig, options: StartOptions = 
   }
   if (!listening && config.port !== 0 && options.anyFreePort === true) listening = await listen(server, 0);
   if (!listening) {
-    service.room.close();
+    service.close();
     terminals.killAll();
     await mcp.close();
     store.close();
@@ -121,7 +121,7 @@ export async function startServer(config: ServerConfig, options: StartOptions = 
       return `${origin}/launch/${code}`;
     },
     async close() {
-      service.room.close();
+      service.close();
       await terminals.closeAll();
       sockets.close();
       await mcp.close();

@@ -76,8 +76,8 @@ const SEARCH_TOOLS = new Set(["Grep", "Glob", "LS", "ToolSearch"]);
 const WEB_TOOLS = new Set(["WebFetch", "WebSearch"]);
 const SUBAGENT_TOOLS = new Set(["Agent", "Task", "Workflow"]);
 const PLAN_TOOLS = new Set(["TodoWrite", "TaskCreate", "TaskUpdate", "ExitPlanMode", "EnterPlanMode"]);
-const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
-const SHELL_TOOLS = new Set(["Bash", "PowerShell"]);
+export const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
+export const SHELL_TOOLS = new Set(["Bash", "PowerShell"]);
 
 export function toolKind(tool: string): ToolKind {
   if (SEARCH_TOOLS.has(tool)) return "search";

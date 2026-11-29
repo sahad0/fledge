@@ -6,7 +6,8 @@ import { basename, join, resolve } from "node:path";
 import {
   BUNDLE_FORMAT,
   BUNDLE_FORMAT_VERSION,
-  detectGitCommit,
+  detectGitCommits,
+  runsGitCommit,
   detectTestRun,
   eventInput,
   normalizeTask,
@@ -87,6 +88,16 @@ export class FledgeService {
       config.roomService,
       roomOptions,
     );
+    // Sessions still recording from before a restart are watched again, when their folder is there.
+    for (const session of store.listSessions(500)) {
+      if (session.status === "recording" && existsSync(session.workspaceRoot)) this.recorder.watch(session.id, session.workspaceRoot);
+    }
+  }
+
+  /** Stops watching workspaces; the server is shutting down. */
+  close(): void {
+    this.recorder.close();
+    this.room.close();
   }
 
   /** Keys a witness is checked with: the pinned ones, and those of services joined on this machine. */
@@ -171,6 +182,7 @@ export class FledgeService {
       { title, workspaceRoot, provider, model, task: task === null ? null : (JSON.parse(JSON.stringify(task)) as Json), headSha: startHead },
     );
     await this.recorder.snapshotStart(id, workspaceRoot);
+    this.recorder.watch(id, workspaceRoot);
     return this.store.requireSession(id);
   }
 
@@ -208,6 +220,7 @@ export class FledgeService {
     }
     this.terminals.forgetSession(id);
     this.room.forgetSessions([id]);
+    this.recorder.unwatch(id);
     this.store.deleteSessions([id]);
     await rm(join(this.#config.home, "sessions", id), { recursive: true, force: true, maxRetries: 3 });
   }
@@ -217,6 +230,7 @@ export class FledgeService {
     const ids = this.store.allSessionIds();
     for (const id of ids) this.terminals.forgetSession(id);
     this.room.forgetSessions(ids);
+    for (const id of ids) this.recorder.unwatch(id);
     this.store.deleteSessions(ids);
     await rm(join(this.#config.home, "sessions"), { recursive: true, force: true, maxRetries: 3 });
     return ids.length;
@@ -454,25 +468,33 @@ export class FledgeService {
         }),
       );
     }
-    const claimKeys: string[] = [];
-    const commit = failed ? null : detectGitCommit(command.command, command.output);
-    if (commit !== null && !this.store.hasCommit(sessionId, commit.sha)) {
-      claimKeys.push(this.store.commitKey(sessionId, commit.sha));
-      inputs.push(
-        eventInput("git.commit", {
-          ...base,
-          data: {
-            sha: commit.sha,
-            message: commit.message ?? "",
-            filesChanged: commit.filesChanged,
-            origin: "user",
-            terminalId: terminal.id,
-          },
-        }),
-      );
-    }
+    // Every commit git reported, however it was invoked. The exit code is the whole line's, so a
+    // line that committed and then failed still made its commits. Checked against the log only
+    // when its turn comes, after earlier work for the session.
+    const commits = detectGitCommits(command.command, command.output);
+    const build = () => {
+      const claimKeys: string[] = [];
+      const all = [...inputs];
+      for (const commit of commits) {
+        if (this.store.hasCommit(sessionId, commit.sha)) continue;
+        claimKeys.push(this.store.commitKey(sessionId, commit.sha));
+        all.push(
+          eventInput("git.commit", {
+            ...base,
+            data: { sha: commit.sha, message: commit.message ?? "", filesChanged: commit.filesChanged, origin: "user", terminalId: terminal.id },
+          }),
+        );
+      }
+      return { inputs: all, claimKeys };
+    };
     try {
-      await this.recorder.recordCommand(sessionId, inputs, claimKeys);
+      // A shell tab does not always deliver all of a command's output before it reports the
+      // command finished, so a commit's summary line can be missing. HEAD is checked after every
+      // command; when this line ran `git commit`, what HEAD gained meanwhile is this command's.
+      const attribution = runsGitCommit(command.command)
+        ? { origin: "user" as const, source: "user" as const, provider: null, terminalId: terminal.id, ts: base.ts }
+        : null;
+      await this.recorder.recordCommand(sessionId, build, attribution);
     } catch (error) {
       console.error(error);
     }

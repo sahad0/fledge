@@ -1,8 +1,11 @@
+import { existsSync, watch, type FSWatcher } from "node:fs";
+import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import {
   diffTexts,
   eventInput,
+  runsGitCommit,
   isSecretPath,
   type ChangeActor,
   type ChangesResponse,
@@ -12,9 +15,9 @@ import {
   type FledgeEvent,
   type WriteFileResponse,
 } from "@fledge/core";
-import { ApprovalTracker, ClaudeHookPayload, planClaudeHook } from "./claude.ts";
+import { ApprovalTracker, ClaudeHookPayload, EDIT_TOOLS, planClaudeHook, SHELL_TOOLS } from "./claude.ts";
 import { sessionEnded } from "./errors.ts";
-import { commitInfo, commitsSince, headSha } from "./git.ts";
+import { commitInfo, commitsSince, git, headSha } from "./git.ts";
 import type { Snapshot, SnapshotEntry, Store } from "./store.ts";
 import {
   decodeText,
@@ -23,8 +26,53 @@ import {
   scanWorkspace,
   secretLines,
   secretText,
+  toWorkspacePath,
   writeWorkspaceFile,
 } from "./workspace.ts";
+
+/** After the last change in a burst, wait this long before looking, so a save is looked at once. */
+export const NOTICE_QUIET_MS = 800;
+/** ...but never longer than this after the first change of a burst. */
+export const NOTICE_MAX_MS = 2_500;
+/** Without a working file watcher, look at the whole workspace this often. */
+const POLL_MS = 15_000;
+/** An agent tool Fledge saw start but never saw end (a denied permission fires no hook) stops counting after this. */
+const AGENT_TOOL_STALE_MS = 10 * 60 * 1000;
+
+/** Editors' own scratch files: swap files, backups, lock files. Never recorded as anyone's edit. */
+export const isEditorScratch = (path: string): boolean => {
+  const name = path.split("/").pop() ?? "";
+  return /~$/.test(name) || /\.sw[a-p]$/.test(name) || name.startsWith(".#") || /^#.*#$/.test(name) || name.startsWith(".~lock.");
+};
+
+interface Watch {
+  readonly root: string;
+  watcher: FSWatcher | null;
+  poll: NodeJS.Timeout | null;
+  /** Workspace-relative paths changed since the last look. */
+  readonly dirty: Set<string>;
+  /** Something changed that needs a look at the whole workspace (a folder, an unnamed change). */
+  full: boolean;
+  /** HEAD or a branch may have moved. */
+  head: boolean;
+  timer: NodeJS.Timeout | null;
+  firstAt: number;
+}
+
+/** Who made the commits a HEAD check finds, when Fledge knows: a command that ran `git commit`. */
+export interface CommitAttribution {
+  readonly origin: "user" | "agent";
+  readonly source: "user" | "agent";
+  readonly provider: string | null;
+  readonly terminalId: string | null;
+  readonly ts: string;
+}
+
+interface AgentTool {
+  /** The file an edit tool is changing; null for a shell tool, which may change any file. */
+  readonly path: string | null;
+  readonly at: number;
+}
 
 /** Text as an editor sees it, so CRLF or a BOM alone never reads as somebody's change. */
 const normalizeText = (text: string) => text.replace(/^﻿/, "").replace(/\r\n/g, "\n");
@@ -61,6 +109,10 @@ export class Recorder {
   readonly #queues = new Map<string, Promise<unknown>>();
   /** Files the agent changed through a shell command since the last snapshot: path -> item id. */
   readonly #shellTouched = new Map<string, Map<string, string | null>>();
+  /** Agent tools running now, per session: tool_use_id -> what it may be changing. */
+  readonly #agentTools = new Map<string, Map<string, AgentTool>>();
+  /** File watchers of recording sessions. */
+  readonly #watches = new Map<string, Watch>();
 
   constructor(store: Store) {
     this.#store = store;
@@ -93,6 +145,9 @@ export class Recorder {
     const parsed = ClaudeHookPayload.safeParse(rawPayload);
     if (!parsed.success) return Promise.resolve([]);
     const payload = parsed.data;
+    // Before anything waits: the agent's tool runs only after this hook is answered, so a file it
+    // is about to change is known to be the agent's before the change can be noticed.
+    this.#trackAgentTool(sessionId, payload);
     return this.#serial(sessionId, async () => {
       const session = this.#store.getSession(sessionId);
       if (session === null || session.status === "ended") return [];
@@ -150,8 +205,199 @@ export class Recorder {
         }
       }
       if (plan.reconcile) events.push(...(await this.#reconcile(sessionId)));
+      // An agent's shell command may have committed, or changed files nothing reported: look now,
+      // not at the end of the turn, unless another agent shell command is still running.
+      const post = payload.hook_event_name === "PostToolUse" || payload.hook_event_name === "PostToolUseFailure";
+      if (post && SHELL_TOOLS.has(payload.tool_name ?? "") && !this.#agentShellBusy(sessionId)) {
+        const line = (payload.tool_input as { command?: unknown } | undefined)?.command;
+        const agentCommitted = typeof line === "string" && runsGitCommit(line);
+        events.push(
+          ...(await this.#headCheck(
+            sessionId,
+            agentCommitted ? { origin: "agent", source: "agent", provider: "claude", terminalId, ts: new Date().toISOString() } : null,
+          )),
+        );
+      }
+      if (post) this.#scheduleLook(sessionId, 0);
       return events;
     });
+  }
+
+  #trackAgentTool(sessionId: string, payload: ClaudeHookPayload): void {
+    const tools = this.#agentTools.get(sessionId) ?? new Map<string, AgentTool>();
+    this.#agentTools.set(sessionId, tools);
+    const tool = payload.tool_name ?? "";
+    const id = payload.tool_use_id ?? `${tool}:untracked`;
+    switch (payload.hook_event_name) {
+      case "PreToolUse": {
+        if (SHELL_TOOLS.has(tool)) tools.set(id, { path: null, at: Date.now() });
+        else if (EDIT_TOOLS.has(tool)) {
+          const input = (payload.tool_input ?? {}) as Record<string, unknown>;
+          const raw = [input.file_path, input.notebook_path].find((value): value is string => typeof value === "string");
+          const root = this.#store.getSession(sessionId)?.workspaceRoot;
+          // An edit of a file Fledge cannot place could be anywhere: treat it like a shell command.
+          const path = raw === undefined || root === undefined ? null : toWorkspacePath(root, raw);
+          tools.set(id, { path, at: Date.now() });
+        }
+        break;
+      }
+      case "PostToolUse":
+      case "PostToolUseFailure":
+        tools.delete(id);
+        break;
+      case "Stop":
+        tools.clear();
+        break;
+      default:
+        break;
+    }
+  }
+
+  #liveAgentTools(sessionId: string): AgentTool[] {
+    const tools = this.#agentTools.get(sessionId);
+    if (tools === undefined) return [];
+    const now = Date.now();
+    for (const [id, tool] of tools) if (now - tool.at > AGENT_TOOL_STALE_MS) tools.delete(id);
+    return [...tools.values()];
+  }
+
+  /** An agent shell command (or an edit of a file Fledge cannot place) is running: any file may be the agent's. */
+  #agentShellBusy(sessionId: string): boolean {
+    return this.#liveAgentTools(sessionId).some((tool) => tool.path === null);
+  }
+
+  /** Files an agent edit tool is changing right now. */
+  #agentEditPaths(sessionId: string): Set<string> {
+    return new Set(this.#liveAgentTools(sessionId).flatMap((tool) => (tool.path === null ? [] : [tool.path])));
+  }
+
+  // Watching ---------------------------------------------------------------------------------
+
+  /**
+   * Watches a recording session's workspace, so a change made outside Fledge's own tools (an
+   * editor, a script, a git client) is recorded within a few seconds of happening. Without a
+   * working watcher, looks at the whole workspace every 15 seconds instead.
+   */
+  watch(sessionId: string, root: string): void {
+    if (this.#watches.has(sessionId)) return;
+    const entry: Watch = { root, watcher: null, poll: null, dirty: new Set(), full: false, head: false, timer: null, firstAt: 0 };
+    this.#watches.set(sessionId, entry);
+    const fallBack = () => {
+      entry.watcher?.close();
+      entry.watcher = null;
+      if (entry.poll === null && this.#watches.get(sessionId) === entry) {
+        entry.poll = setInterval(() => {
+          entry.full = true;
+          this.#scheduleLook(sessionId, 0);
+        }, POLL_MS);
+        entry.poll.unref();
+      }
+    };
+    try {
+      entry.watcher = watch(root, { recursive: true, persistent: false }, (_type, name) => this.#changed(sessionId, entry, name));
+      entry.watcher.on("error", fallBack);
+    } catch {
+      fallBack();
+    }
+  }
+
+  unwatch(sessionId: string): void {
+    const entry = this.#watches.get(sessionId);
+    if (entry === undefined) return;
+    this.#watches.delete(sessionId);
+    entry.watcher?.close();
+    if (entry.poll !== null) clearInterval(entry.poll);
+    if (entry.timer !== null) clearTimeout(entry.timer);
+    this.#agentTools.delete(sessionId);
+  }
+
+  close(): void {
+    for (const sessionId of [...this.#watches.keys()]) this.unwatch(sessionId);
+  }
+
+  #changed(sessionId: string, entry: Watch, name: string | Buffer | null): void {
+    if (this.#watches.get(sessionId) !== entry) return;
+    const rel = name === null ? null : String(name).replaceAll("\\", "/").replace(/^\.\//, "");
+    if (rel === null || rel === "") entry.full = true;
+    else {
+      const parts = rel.split("/");
+      if (parts.includes("node_modules")) return;
+      if (parts[0] === ".git") {
+        // A commit, checkout or reset moves HEAD or a branch; nothing else in .git matters here.
+        if (/^\.git\/(?:HEAD|ORIG_HEAD|packed-refs|refs\/|logs\/HEAD)/.test(rel) && !rel.endsWith(".lock")) entry.head = true;
+        else return;
+      } else if (parts.includes(".git")) return;
+      else entry.dirty.add(rel);
+    }
+    this.#scheduleLook(sessionId, null);
+  }
+
+  /** Looks at what changed after a quiet moment (null) or after `delayMs`. */
+  #scheduleLook(sessionId: string, delayMs: number | null): void {
+    const entry = this.#watches.get(sessionId);
+    if (entry === undefined) return;
+    const now = Date.now();
+    if (entry.timer === null) entry.firstAt = now;
+    else clearTimeout(entry.timer);
+    const wait = delayMs ?? Math.max(0, Math.min(NOTICE_QUIET_MS, entry.firstAt + NOTICE_MAX_MS - now));
+    entry.timer = setTimeout(() => {
+      entry.timer = null;
+      void this.#serial(sessionId, () => this.#look(sessionId, entry)).catch((error) => {
+        // After the session stopped being watched (deleted, the server closing) a late look may fail; that is fine.
+        if (this.#watches.get(sessionId) === entry) console.error(error);
+      });
+    }, wait);
+    entry.timer.unref();
+  }
+
+  /** Records what changed since the last look. Waits while an agent shell command runs. */
+  async #look(sessionId: string, entry: Watch): Promise<FledgeEvent[]> {
+    if (this.#watches.get(sessionId) !== entry) return [];
+    const session = this.#store.getSession(sessionId);
+    if (session === null || session.status === "ended") {
+      this.unwatch(sessionId);
+      return [];
+    }
+    if (entry.dirty.size === 0 && !entry.full && !entry.head) return [];
+    // A workspace that is gone (moved, a drive unplugged) is not a workspace whose files were all deleted.
+    if (!existsSync(entry.root)) return [];
+    // The agent may be changing any file: its PostToolUse looks again when it is done.
+    if (this.#agentShellBusy(sessionId)) return [];
+    const dirty = [...entry.dirty];
+    const { full, head } = entry;
+    entry.dirty.clear();
+    entry.full = false;
+    entry.head = false;
+    const busy = this.#agentEditPaths(sessionId);
+    // A file an agent edit is changing stays dirty; the agent's own report accounts for it.
+    for (const path of busy) if (dirty.includes(path)) entry.dirty.add(path);
+    let wholeWorkspace = full;
+    const paths: string[] = [];
+    for (const path of dirty) {
+      if (busy.has(path)) continue;
+      const info = await stat(resolve(entry.root, path)).catch(() => null);
+      if (info?.isDirectory()) wholeWorkspace = true;
+      else paths.push(path);
+    }
+    if (wholeWorkspace) return this.#reconcile(sessionId, undefined, { skip: busy });
+    const trackable = paths.length > 0 ? await this.#trackable(sessionId, entry.root, paths) : [];
+    const events = trackable.length > 0 ? await this.#reconcile(sessionId, trackable, { skip: busy }) : [];
+    if (head) events.push(...(await this.#headCheck(sessionId)));
+    return events;
+  }
+
+  /** Of these changed paths, the ones git would track now or that Fledge already holds a copy of. */
+  async #trackable(sessionId: string, root: string, paths: ReadonlyArray<string>): Promise<string[]> {
+    const last = this.#store.getSnapshot(sessionId, "last");
+    const known = paths.filter((path) => last.has(path));
+    const listed = new Set<string>();
+    for (let index = 0; index < paths.length; index += 200) {
+      const result = await git(root, ["--literal-pathspecs", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...paths.slice(index, index + 200)]);
+      for (const path of result.stdout.split("\0")) if (path.length > 0) listed.add(path);
+    }
+    return [...new Set([...known, ...paths.filter((path) => listed.has(path))])].filter(
+      (path) => !path.split("/").some((part) => part === ".git" || part === "node_modules"),
+    );
   }
 
   #humanEdit(sessionId: string, path: string, diff: DiffResult, itemId: string | null): EventInput {
@@ -175,7 +421,16 @@ export class Recorder {
     return this.#serial(sessionId, () => this.#reconcile(sessionId, paths));
   }
 
-  async #reconcile(sessionId: string, paths?: ReadonlyArray<string>): Promise<FledgeEvent[]> {
+  /**
+   * `skip`: paths an agent tool is changing right now; neither diffed nor copied, so its own
+   * report accounts for them. `head: false` leaves HEAD alone (a full pass checks it by default).
+   */
+  async #reconcile(
+    sessionId: string,
+    paths?: ReadonlyArray<string>,
+    options: { readonly skip?: ReadonlySet<string>; readonly head?: boolean } = {},
+  ): Promise<FledgeEvent[]> {
+    const skip = options.skip ?? new Set<string>();
     const session = this.#store.requireSession(sessionId);
     if (session.status === "ended") return [];
     const root = session.workspaceRoot;
@@ -190,7 +445,9 @@ export class Recorder {
         if (entry !== null) current.set(path, entry);
       }
     }
-    const candidates = paths ?? [...new Set([...last.keys(), ...current.keys()])].sort();
+    const candidates = (paths ?? [...new Set([...last.keys(), ...current.keys()])].sort()).filter(
+      (path) => !skip.has(path) && !isEditorScratch(path),
+    );
     const shellTouched = this.#shellTouched.get(sessionId) ?? new Map<string, string | null>();
 
     const inputs: EventInput[] = [];
@@ -226,40 +483,63 @@ export class Recorder {
       }
     }
 
-    const claimKeys: string[] = [];
-    let head: string | null | undefined;
+    const events = inputs.length > 0 ? this.#store.append(sessionId, inputs) : [];
     if (paths === undefined) {
-      head = await headSha(root);
-      const previous = this.#store.headSha(sessionId);
-      if (head !== null && head !== previous) {
-        for (const sha of await commitsSince(root, previous, head)) {
-          if (this.#store.hasCommit(sessionId, sha)) continue;
-          const info = await commitInfo(root, sha);
-          claimKeys.push(this.#store.commitKey(sessionId, sha));
-          inputs.push(
-            eventInput("git.commit", {
-              session: sessionId,
-              ts: new Date().toISOString(),
-              source: "recorder",
-              provider: null,
-              data: { sha, message: info.message, filesChanged: info.filesChanged, origin: "detected" },
-            }),
-          );
-        }
+      // Paths an agent tool is changing keep the copy Fledge had; the agent's report updates it.
+      for (const path of skip) {
+        const kept = last.get(path);
+        if (kept === undefined) current.delete(path);
+        else current.set(path, kept);
       }
-    }
-
-    const events = inputs.length > 0 ? this.#store.append(sessionId, inputs, claimKeys) : [];
-    if (paths === undefined) {
       this.#store.replaceSnapshot(sessionId, "last", current);
-      this.#shellTouched.delete(sessionId);
-      if (head !== undefined) this.#store.setHeadSha(sessionId, head);
+      for (const path of [...shellTouched.keys()]) if (!skip.has(path)) shellTouched.delete(path);
     } else {
       for (const path of paths) {
+        if (skip.has(path)) continue;
         this.#store.setSnapshotEntry(sessionId, "last", path, current.get(path) ?? null);
         shellTouched.delete(path);
       }
     }
+    if (paths === undefined && options.head !== false) events.push(...(await this.#headCheck(sessionId)));
+    return events;
+  }
+
+  /**
+   * A moved HEAD becomes `git.commit` for each commit the log does not already hold, however it
+   * was made: amend, rebase, a git client, a commit whose output was not captured. Origin
+   * `detected`, unless `by` says the command that just finished ran `git commit` itself.
+   */
+  async #headCheck(sessionId: string, by: CommitAttribution | null = null): Promise<FledgeEvent[]> {
+    const session = this.#store.getSession(sessionId);
+    if (session === null || session.status === "ended") return [];
+    const root = session.workspaceRoot;
+    const head = await headSha(root);
+    const previous = this.#store.headSha(sessionId);
+    if (head === null || head === previous) return [];
+    const inputs: EventInput[] = [];
+    const claimKeys: string[] = [];
+    for (const sha of await commitsSince(root, previous, head)) {
+      if (this.#store.hasCommit(sessionId, sha)) continue;
+      const info = await commitInfo(root, sha);
+      claimKeys.push(this.#store.commitKey(sessionId, sha));
+      inputs.push(
+        eventInput("git.commit", {
+          session: sessionId,
+          ts: by?.ts ?? new Date().toISOString(),
+          source: by?.source ?? "recorder",
+          provider: by?.provider ?? null,
+          data: {
+            sha,
+            message: info.message,
+            filesChanged: info.filesChanged,
+            origin: by?.origin ?? "detected",
+            ...(by?.terminalId === undefined || by.terminalId === null ? {} : { terminalId: by.terminalId }),
+          },
+        }),
+      );
+    }
+    const events = inputs.length > 0 ? this.#store.append(sessionId, inputs, claimKeys) : [];
+    this.#store.setHeadSha(sessionId, head);
     return events;
   }
 
@@ -290,18 +570,36 @@ export class Recorder {
     });
   }
 
-  /** Runs the final ground-truth pass, then closes the session. */
-  /** Appends a shell tab's command events, in turn with other work; nothing once the session ended. */
-  recordCommand(sessionId: string, inputs: ReadonlyArray<EventInput>, claimKeys: ReadonlyArray<string>): Promise<FledgeEvent[]> {
+  /**
+   * Appends a shell tab's command events, in turn with other work; nothing once the session
+   * ended. `commits`: who made commits HEAD gained while the command ran, when its line ran
+   * `git commit`.
+   */
+  recordCommand(
+    sessionId: string,
+    build: () => { inputs: ReadonlyArray<EventInput>; claimKeys: ReadonlyArray<string> },
+    commits: CommitAttribution | null = null,
+  ): Promise<FledgeEvent[]> {
     return this.#serial(sessionId, async () => {
       const session = this.#store.getSession(sessionId);
       if (session === null || session.status === "ended") return [];
-      return this.#store.append(sessionId, inputs, claimKeys);
+      // Files the command changed are recorded before the command itself, as the candidate's
+      // edits (a shell tab is theirs), unless an agent shell command is running at the same time.
+      const agentShell = this.#agentShellBusy(sessionId);
+      const edits = agentShell ? [] : await this.#reconcile(sessionId, undefined, { skip: this.#agentEditPaths(sessionId), head: false });
+      // Built only now, so commits the command made are checked against the log as it is.
+      const { inputs, claimKeys } = build();
+      const events = this.#store.append(sessionId, inputs, claimKeys);
+      // Then HEAD, for a commit the command made that its output did not show.
+      const made = agentShell ? [] : await this.#headCheck(sessionId, commits);
+      if (agentShell) this.#scheduleLook(sessionId, null);
+      return [...edits, ...events, ...made];
     });
   }
 
   /** Runs the final ground-truth pass, closes the session and drops its copies of workspace files. */
   async endSession(sessionId: string, reason: string) {
+    this.unwatch(sessionId);
     await this.reconcile(sessionId);
     this.#approvals.forget(sessionId);
     return this.#serial(sessionId, async () => {

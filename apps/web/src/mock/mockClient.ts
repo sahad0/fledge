@@ -71,6 +71,7 @@ const SELF_RECORDED: ReportTrust = {
   caveats: [],
   failure: null,
   signedBy: null,
+  check: "none",
 };
 
 /** The mock's report: the shared scoring code plus the fields the server fills in. */

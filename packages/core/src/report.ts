@@ -1,5 +1,5 @@
 import type { CandidateNote } from "./notes.ts";
-import type { TrustLevel } from "./room/trust.ts";
+import type { TrustLevel, WitnessCheck } from "./room/trust.ts";
 import type { SessionSummary } from "./session.ts";
 
 export const SKILL_KEYS = [
@@ -89,6 +89,13 @@ export interface ReportTrust {
   readonly failure: { readonly code: string; readonly seq: number | null; readonly message: string } | null;
   /** Who signed, when the witness verified: the service's name and, if not pinned, where its keys came from. */
   readonly signedBy: { readonly service: string; readonly pinned: boolean; readonly origin: string | null } | null;
+  /**
+   * What became of the witness section: `none`, `verified`, `unchecked` (this copy of Fledge
+   * does not know the service that signed it, so it could not check; nothing is known to be wrong)
+   * or `failed` (checked, and something does not hold). Reports saved before this field existed
+   * lack it; `witnessCheckOf` works it out from `failure`.
+   */
+  readonly check?: WitnessCheck;
 }
 
 export interface Report {

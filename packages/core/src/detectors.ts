@@ -162,17 +162,89 @@ export interface DetectedCommit {
   readonly filesChanged: number | null;
 }
 
-const GIT_COMMIT = /^git(?:\.exe)?\s+(?:-C\s+\S+\s+|-c\s+\S+\s+|--no-pager\s+)*commit\b/;
-
-/** A successful `git commit`, read from the summary git prints: `[branch abc1234] subject`. */
-export const detectGitCommit = (command: string, rawOutput: string): DetectedCommit | null => {
-  if (!commandSegments(command).some((segment) => GIT_COMMIT.test(segment))) return null;
-  const output = stripAnsi(rawOutput);
-  const summary = /^\[[^\]\n]*?\s([0-9a-f]{7,40})\]\s+(.*)$/m.exec(output);
-  if (summary?.[1] === undefined) return null;
-  return {
-    sha: summary[1],
-    message: summary[2]?.trim() ?? "",
-    filesChanged: countIn(output, /(\d+) files? changed/),
+/**
+ * The words of a command line, split into simple commands at `&&`, `||`, `;`, `|` and newlines
+ * outside quotes, each a list of words with their quotes removed. Close enough to bash and
+ * PowerShell for recognising a command; never used to run anything.
+ */
+function commandWords(line: string): string[][] {
+  const commands: string[][] = [];
+  let words: string[] = [];
+  let word = "";
+  let inWord = false;
+  let quote: '"' | "'" | null = null;
+  const endWord = () => {
+    if (inWord) words.push(word);
+    word = "";
+    inWord = false;
   };
+  const endCommand = () => {
+    endWord();
+    if (words.length > 0) commands.push(words);
+    words = [];
+  };
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index]!;
+    if (quote !== null) {
+      if (char === quote) quote = null;
+      else word += char;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+      inWord = true;
+    } else if (char === ";" || char === "|" || char === "\n" || char === "\r") {
+      endCommand();
+    } else if (char === "&" && line[index + 1] === "&") {
+      endCommand();
+      index += 1;
+    } else if (/\s/.test(char)) {
+      endWord();
+    } else {
+      word += char;
+      inWord = true;
+    }
+  }
+  endCommand();
+  return commands;
+}
+
+/** git's own options that take their value as the next word. */
+const GIT_OPTIONS_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix", "--exec-path", "--list-cmds"]);
+
+/** The git subcommand a simple command runs, or null when it does not run git. */
+function gitSubcommand(words: ReadonlyArray<string>): string | null {
+  let index = 0;
+  // PowerShell's call operator, env assignments, and wrappers that run the rest as a command.
+  while (index < words.length && (words[index] === "&" || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[index]!) || ["time", "exec", "command", "nohup"].includes(words[index]!))) {
+    index += 1;
+  }
+  const program = (words[index] ?? "").split(/[\\/]/).pop()!.toLowerCase();
+  if (program !== "git" && program !== "git.exe") return null;
+  for (index += 1; index < words.length; index += 1) {
+    const word = words[index]!;
+    if (!word.startsWith("-")) return word;
+    if (GIT_OPTIONS_WITH_VALUE.has(word)) index += 1;
+  }
+  return null;
+}
+
+/** Whether a command line runs `git commit` anywhere in it, however git is invoked. An alias cannot be known. */
+export const runsGitCommit = (command: string): boolean => commandWords(unwrapShell(command)).some((words) => gitSubcommand(words) === "commit");
+
+/** Every successful commit a command line made, read from the summaries git prints: `[branch abc1234] subject`. */
+export const detectGitCommits = (command: string, rawOutput: string): DetectedCommit[] => {
+  if (!runsGitCommit(command)) return [];
+  const output = stripAnsi(rawOutput);
+  const commits: DetectedCommit[] = [];
+  const summaries = [...output.matchAll(/^\[[^\]\n]*?\s([0-9a-f]{7,40})\]\s+(.*)$/gm)];
+  for (const [index, summary] of summaries.entries()) {
+    // Each commit's file count is between its summary and the next one.
+    const rest = output.slice(summary.index! + summary[0].length, summaries[index + 1]?.index ?? output.length);
+    commits.push({ sha: summary[1]!, message: summary[2]?.trim() ?? "", filesChanged: countIn(rest, /(\d+) files? changed/) });
+  }
+  return commits;
 };
+
+/** The first successful `git commit` in a command line's output; see `detectGitCommits`. */
+export const detectGitCommit = (command: string, rawOutput: string): DetectedCommit | null => detectGitCommits(command, rawOutput)[0] ?? null;

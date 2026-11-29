@@ -143,13 +143,27 @@ export function trustOf(report: { readonly trust?: ReportTrust | undefined }): R
       caveats: [],
       failure: null,
       signedBy: null,
+      check: "none",
     }
   );
 }
 
+/**
+ * What became of the witness section (the server's `check`; worked out from `failure` for a report
+ * saved before it existed). `unchecked`: this copy of Fledge has no key for the service that signed
+ * it, which says nothing bad about the log. `failed`: it was checked and something does not hold.
+ */
+export function witnessCheck(trust: ReportTrust): "none" | "verified" | "unchecked" | "failed" {
+  if (trust.check !== undefined) return trust.check;
+  if (trust.failure !== null) return trust.failure.code === "unknown_key" && trust.failure.seq === null ? "unchecked" : "failed";
+  return trust.level === "self-recorded" ? "none" : "verified";
+}
+
 /** The trust level in a few words, for the report's meta line, and whether it needs attention. */
 export function trustLabel(trust: ReportTrust): { readonly text: string; readonly tone: "plain" | "concern" } {
-  if (trust.failure !== null) return { text: "self-recorded, witness check failed", tone: "concern" };
+  const check = witnessCheck(trust);
+  if (check === "failed") return { text: "self-recorded, witness check failed", tone: "concern" };
+  if (check === "unchecked") return { text: "self-recorded, witness not checkable here", tone: "plain" };
   switch (trust.level) {
     case "self-recorded":
       return { text: "self-recorded", tone: "plain" };

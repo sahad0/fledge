@@ -1,6 +1,6 @@
 import type { ReportTrust } from "@fledge/core";
 
-import { trustTitle } from "../../lib/report.ts";
+import { trustTitle, witnessCheck } from "../../lib/report.ts";
 
 /**
  * How far the log can be trusted: the level, who signed it, the reasons and the caveats, as the
@@ -9,6 +9,7 @@ import { trustTitle } from "../../lib/report.ts";
  */
 export function TrustSection({ trust }: { trust: ReportTrust }) {
   const signed = trust.signedBy;
+  const check = witnessCheck(trust);
   return (
     <section className="keep-together" aria-labelledby="trust-heading">
       <h2 id="trust-heading" className="mt-12 mb-0 border-b border-ink pb-2 font-serif text-[20px] leading-7 font-medium">
@@ -20,7 +21,13 @@ export function TrustSection({ trust }: { trust: ReportTrust }) {
           signed by {signed.service} · {signed.pinned ? "keys built into Fledge" : `keys fetched from ${signed.origin ?? "the service"}, not built into Fledge`}
         </p>
       )}
-      {trust.failure !== null && (
+      {check === "unchecked" && (
+        // Not a failed check: this copy of Fledge has no key for the service. Plain, not a warning.
+        <p className="mt-2 mb-0 font-sans text-[14px] leading-[22px] font-medium text-ink-2">
+          Witness not checked here: this copy of Fledge does not know the service that signed it. The log itself is intact.
+        </p>
+      )}
+      {check === "failed" && trust.failure !== null && (
         <p className="mt-2 mb-0 flex items-baseline gap-2 font-sans text-[14px] leading-[22px] font-semibold text-concern">
           <i aria-hidden="true" className="size-2 shrink-0 translate-y-[-1px] bg-concern" />
           <span>

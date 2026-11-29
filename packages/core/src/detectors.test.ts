@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { detectGitCommit, detectTestRun, parseTestOutput } from "./detectors.ts";
+import { detectGitCommit, detectGitCommits, detectTestRun, parseTestOutput } from "./detectors.ts";
 
 describe("detectTestRun", () => {
   it.each([
@@ -60,6 +60,37 @@ describe("detectGitCommit", () => {
         "[feature/x (root-commit) 0f1e2d3] Add parser\n 1 file changed, 2 insertions(+)",
       ),
     ).toEqual({ sha: "0f1e2d3", message: "Add parser", filesChanged: 1 });
+  });
+
+  it("recognises a commit however git is invoked", () => {
+    const summary = "[main 9f2c1e7] Fix add: sum, not difference\n 1 file changed, 1 insertion(+)";
+    for (const command of [
+      'git -c user.name="Sam Rivera" -c user.email=sam@example.test commit -m "Fix add: sum, not difference"',
+      "git -c 'user.name=Sam Rivera' commit -m x",
+      "git.exe commit -m x",
+      "GIT.EXE commit -am x",
+      '"C:\\Program Files\\Git\\cmd\\git.exe" commit -m x',
+      '& "C:\\Program Files\\Git\\cmd\\git.exe" commit -m x',
+      "/usr/bin/git --no-pager -C ../repo commit -m x",
+      "git --git-dir=.git --work-tree=. commit --amend -m x",
+      "git --work-tree . -p commit -m x",
+      "GIT_AUTHOR_NAME=Sam git commit -m x",
+      "git status; git commit -m 'a; b'",
+    ]) {
+      expect(detectGitCommit(command, summary), command).toEqual({ sha: "9f2c1e7", message: "Fix add: sum, not difference", filesChanged: 1 });
+    }
+    for (const command of ['git log --grep "commit"', "echo git commit", "git -c commit.gpgsign=false status", 'git config alias.ci "commit"', "gitk commit"]) {
+      expect(detectGitCommit(command, summary), command).toBeNull();
+    }
+  });
+
+  it("reads every commit when one command line makes several", () => {
+    const output = "[main 1111111] First\n 1 file changed\n[main 2222222] Second\n 2 files changed";
+    expect(detectGitCommits("git commit -m First; git commit -am Second", output)).toEqual([
+      { sha: "1111111", message: "First", filesChanged: 1 },
+      { sha: "2222222", message: "Second", filesChanged: 2 },
+    ]);
+    expect(detectGitCommits("git commit -m x", "nothing to commit, working tree clean")).toEqual([]);
   });
 
   it("ignores other git commands and commits it cannot read", () => {

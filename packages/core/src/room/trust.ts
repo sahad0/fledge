@@ -33,6 +33,8 @@ export interface TrustAssessment {
   readonly caveats: ReadonlyArray<string>;
   /** The witness check behind the level; null when there was no witness section. */
   readonly witness: WitnessVerification | null;
+  /** Whether the witness section verified, could not be checked here, or failed its check. */
+  readonly check: WitnessCheck;
   /**
    * Whose keys the witness verified with: `pinned` (built into this copy of Fledge) or an
    * unpinned service and its origin. Null when nothing verified.
@@ -56,6 +58,31 @@ export interface TrustInput {
 
 export const SELF_RECORDED_REASON = "Recorded on the candidate's own machine. No third party witnessed it.";
 
+/**
+ * What became of the witness section:
+ * - `none`: there was none (or the log's own tamper check failed first).
+ * - `verified`: it verified.
+ * - `unchecked`: this copy of Fledge has no key for the service that signed it, so it could not
+ *   check it at all. Nothing is known to be wrong; nothing is vouched for either.
+ * - `failed`: it was checked and something does not hold (an altered event, a bad signature, a
+ *   broken receipt chain, a revoked key...).
+ */
+export type WitnessCheck = "none" | "verified" | "unchecked" | "failed";
+
+/** The certificate is signed with a key this copy does not know: it cannot be checked, which is not a failed check. */
+export const isUncheckable = (failure: { readonly code: string; readonly seq: number | null } | null | undefined): boolean =>
+  failure?.code === "unknown_key" && failure.seq === null;
+
+/** A report's `check`, also for reports saved before the field existed. */
+export function witnessCheckOf(trust: Pick<ReportTrust, "level" | "failure"> & { readonly check?: WitnessCheck }): WitnessCheck {
+  if (trust.check !== undefined) return trust.check;
+  if (trust.failure !== null) return isUncheckable(trust.failure) ? "unchecked" : "failed";
+  return trust.level === "self-recorded" ? "none" : "verified";
+}
+
+export const UNCHECKED_REASON =
+  "This copy of Fledge cannot check the witness: it does not know the rooms service that signed this log, so it has no key to check the signatures with. The log itself is intact: its own tamper check passed. Without a witness it can check, Fledge counts the log as self-recorded.";
+
 /** The part of an assessment a report carries. */
 export function reportTrust(assessment: TrustAssessment): ReportTrust {
   const certificate = assessment.witness?.certificate ?? null;
@@ -64,6 +91,7 @@ export function reportTrust(assessment: TrustAssessment): ReportTrust {
     reasons: assessment.reasons,
     caveats: assessment.caveats,
     failure: assessment.witness?.failure ?? null,
+    check: assessment.check,
     signedBy:
       assessment.signedBy === null || certificate === null
         ? null
@@ -89,12 +117,13 @@ const minutes = (ms: number) => {
 };
 
 export async function assessTrust(input: TrustInput): Promise<TrustAssessment> {
-  const selfRecorded = (reason: string, witness: WitnessVerification | null = null): TrustAssessment => ({
+  const selfRecorded = (reason: string, witness: WitnessVerification | null = null, check: WitnessCheck = "none"): TrustAssessment => ({
     level: "self-recorded",
     reasons: [reason],
     caveats: [],
     witness,
     signedBy: null,
+    check,
   });
 
   const broken = await findChainBreakAsync(input.events);
@@ -118,9 +147,11 @@ export async function assessTrust(input: TrustInput): Promise<TrustAssessment> {
     }
   }
   if (!witness.ok || witness.certificate === null) {
+    if (isUncheckable(witness.failure)) return selfRecorded(UNCHECKED_REASON, witness, "unchecked");
     return selfRecorded(
-      `A witness section is attached but does not verify, so the log counts as self-recorded: ${witness.failure?.message ?? "unknown failure"}`,
+      `The witness check failed: ${witness.failure?.message ?? "unknown failure"} The log may have been changed after it was witnessed, or the witness section does not belong to it, so it counts as self-recorded.`,
       witness,
+      "failed",
     );
   }
   const certificate = witness.certificate;
@@ -130,6 +161,7 @@ export async function assessTrust(input: TrustInput): Promise<TrustAssessment> {
     return selfRecorded(
       `${plural(unwitnessedWork.length, "event")} from event ${unwitnessedWork[0]!.seq} on did not reach the witness, so the log as a whole counts as self-recorded.`,
       witness,
+      "verified",
     );
   }
 
@@ -187,5 +219,6 @@ export async function assessTrust(input: TrustInput): Promise<TrustAssessment> {
     caveats,
     witness,
     signedBy: unpinned === null ? { pinned: true, origin: null } : { pinned: false, origin: unpinned.origin },
+    check: "verified",
   };
 }
