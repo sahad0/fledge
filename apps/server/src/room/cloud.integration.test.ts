@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import { ROOM_WS_PROTOCOL, type FledgeEvent, type ReportBundle, type RoomView } from "@fledge/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import WebSocket from "ws";
+import WebSocket, { WebSocketServer } from "ws";
 
 import { startTestServer, type TestServer } from "../test/helpers.ts";
 
@@ -57,6 +57,57 @@ async function until<T>(read: () => T | Promise<T>, ok: (value: T) => boolean, w
   }
 }
 
+/**
+ * A WebSocket relay on loopback between the clients and the service (FLEDGE_WS_URL points here), so
+ * a test can cut a connection exactly as a chosen candidate frame passes: that frame and everything
+ * after it on that connection is lost, as when a network fails.
+ */
+class CuttingRelay {
+  dropWhen: ((message: { type: string; body: any }) => boolean) | null = null;
+  readonly dropped: Array<{ type: string }> = [];
+  #wss!: WebSocketServer;
+  port = 0;
+
+  async start(upstream: string): Promise<this> {
+    this.#wss = new WebSocketServer({ host: "127.0.0.1", port: 0, handleProtocols: (protocols) => (protocols.has(ROOM_WS_PROTOCOL) ? ROOM_WS_PROTOCOL : false) });
+    await new Promise<void>((resolve) => this.#wss.once("listening", () => resolve()));
+    this.port = (this.#wss.address() as { port: number }).port;
+    this.#wss.on("connection", (client) => {
+      const server = new WebSocket(upstream, ROOM_WS_PROTOCOL);
+      const pending: string[] = [];
+      let cut = false;
+      const kill = () => {
+        cut = true;
+        client.terminate();
+        server.terminate();
+      };
+      server.on("open", () => pending.splice(0).forEach((text) => server.send(text)));
+      server.on("message", (data) => !cut && client.send(String(data)));
+      server.on("close", () => !cut && client.close());
+      server.on("error", () => kill());
+      client.on("message", (data) => {
+        if (cut) return;
+        const text = String(data);
+        const message = JSON.parse(text);
+        if (this.dropWhen !== null && this.dropWhen(message)) {
+          this.dropWhen = null;
+          this.dropped.push(message);
+          kill();
+          return;
+        }
+        if (server.readyState === WebSocket.OPEN) server.send(text);
+        else pending.push(text);
+      });
+      client.on("close", () => !cut && server.close());
+    });
+    return this;
+  }
+  close(): void {
+    for (const client of this.#wss.clients) client.terminate();
+    this.#wss.close();
+  }
+}
+
 /** An interviewer's browser, reduced to a WebSocket. */
 class Interviewer {
   readonly messages: Array<{ type: string; body: any }> = [];
@@ -99,6 +150,7 @@ describe.skipIf(CLOUD_DIR === undefined)("a whole interview against the real fle
   let t: TestServer;
   let staff: { cookie: string; csrf: string; userId: string };
   const interviewer = new Interviewer();
+  let relay: CuttingRelay;
 
   const staffApi = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(`${origin}${path}`, {
@@ -117,6 +169,7 @@ describe.skipIf(CLOUD_DIR === undefined)("a whole interview against the real fle
   beforeAll(async () => {
     dataDir = mkdtempSync(join(tmpdir(), "fledge-cloud-it-"));
     const port = await freePort();
+    relay = await new CuttingRelay().start(`ws://127.0.0.1:${port}/v1/room`);
     origin = `http://127.0.0.1:${port}`;
     env = serviceEnv({
       FLEDGE_DATA_DIR: dataDir,
@@ -124,6 +177,7 @@ describe.skipIf(CLOUD_DIR === undefined)("a whole interview against the real fle
       FLEDGE_COOKIE_SECURE: "false",
       FLEDGE_ADMIN_PASSWORD: PASSWORD,
       FLEDGE_SERVICE_NAME: "Fledge Rooms (integration test)",
+      FLEDGE_WS_URL: `ws://127.0.0.1:${relay.port}/v1/room`,
     });
     // --no-sync: run the checkout's environment as it is, never change it.
     const created = spawnSync(UV, ["run", "--no-sync", "fledge-cloud", "create-org", "--name", "Acme Robotics Ltd", "--admin-email", "dana@acme.test", "--admin-name", "Dana Okafor"], {
@@ -160,6 +214,7 @@ describe.skipIf(CLOUD_DIR === undefined)("a whole interview against the real fle
 
   afterAll(async () => {
     interviewer.close();
+    relay?.close();
     await t?.cleanup();
     if (service !== null && service.exitCode === null) {
       // uv starts the service as a child; end the whole tree.
@@ -185,7 +240,7 @@ describe.skipIf(CLOUD_DIR === undefined)("a whole interview against the real fle
     const code = created.json.joinCode as string;
     const minted = await staffApi("POST", `/v1/staff/interviews/${interviewId}/room-tokens`, {});
     expect(minted.status, JSON.stringify(minted.json)).toBe(201);
-    expect(minted.json.wsUrl).toBe(`ws://127.0.0.1:${new URL(origin).port}/v1/room`);
+    expect(minted.json.wsUrl).toBe(`ws://127.0.0.1:${relay.port}/v1/room`);
     await interviewer.connect(minted.json.wsUrl, minted.json.token);
     await interviewer.waitFor((m) => m.type === "welcome", "the interviewer's welcome");
 
@@ -238,6 +293,18 @@ describe.skipIf(CLOUD_DIR === undefined)("a whole interview against the real fle
     await until(() => interviewer.feed().map((e) => e.type), (types) => types.includes("room.resumed"), "the backlog after resume");
     expect(JSON.stringify(interviewer.feed())).toContain("written while paused");
 
+    // Pause again, and lose share.resume and the backlog with the connection right after Resume.
+    // The paused content must still reach the service once the app has reconnected.
+    await t.api("POST", "/api/room/pause");
+    await interviewer.waitFor((m) => m.type === "state" && m.body.state === "paused" && interviewer.messages.filter((x) => x.type === "state" && x.body.state === "paused").length === 2, "the second pause");
+    const secondPaused = await t.api("PUT", `/api/sessions/${sessionId}/files/content`, { path: "src/second.js", content: "// second pause\n" });
+    await until(() => t.server.service.room.view().witness, (w) => w !== null && w.receiptsThroughSeq === w.lastSeq, "the second paused digest witnessed");
+    relay.dropWhen = (message) => message.type === "share.resume";
+    const resumedAt = new Date().toISOString();
+    await t.api("POST", "/api/room/resume");
+    await until(() => relay.dropped.length, (n) => n === 1, "the cut at resume");
+    await until(() => interviewer.feed().map((e) => e.seq), (seqs) => seqs.includes(secondPaused.json.seq), "the second backlog after reconnecting");
+
     // The interviewer ends it; the candidate's app closes the log and gets the certificate.
     interviewer.send("room.end", {});
     const ended = await until(view, (v: RoomView) => v.phase === "ended", "the end", 60_000);
@@ -257,6 +324,12 @@ describe.skipIf(CLOUD_DIR === undefined)("a whole interview against the real fle
     const opened = (await t.api("POST", "/api/bundles/inspect", bundle)).json;
     expect(opened.verified).toMatchObject({ chainOk: true, reportMatches: true });
     expect(opened.report.trust.level).toBe("witnessed-unknown-service");
+    // No content was lost to the cut, and the second pause ended when the service heard share.resume again.
+    expect(bundle.witness!.certificate!.digestOnly).toEqual([]);
+    expect(report.trust.caveats.join("\n")).not.toMatch(/never received the content/);
+    expect(bundle.witness!.certificate!.pauses).toHaveLength(2);
+    expect(bundle.witness!.certificate!.pauses[1]!.endedAt! > resumedAt).toBe(true);
+    expect(bundle.witness!.certificate!.disconnects.length).toBeGreaterThanOrEqual(1);
 
     // The service's own copy of the witness is the bundle's, receipt for receipt.
     const served = await staffApi("GET", `/v1/staff/interviews/${interviewId}/witness`);

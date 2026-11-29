@@ -100,6 +100,11 @@ Transitions:
 A candidate losing its connection does not change the state. The roster shows it as
 `connected: false` and the certificate records the gap (`disconnects`).
 
+Messages that change the room are owed until the service shows it acted on them, and the app sends
+them again on a new connection: `leave` until the room's state is `ended`; `consent.decline`, or a
+waiting-room `leave`, until `room.ended` arrives or the service closes the connection normally
+(1000); `session.final` until the certificate arrives. Each is harmless to repeat.
+
 A candidate still in the waiting room who sends `leave` leaves the waiting room only: their token
 stops working and the room does not end. A candidate who was admitted and sends `leave` ends the
 room (`candidate_left`), with or without consent.
@@ -638,6 +643,22 @@ The candidate can pause the live view at any time while live.
    service checks each backlog event hashes to the digest it witnessed (a difference is a fork),
    then forwards the backlog to staff.
 5. If the room ends while paused, the app still sends the backlog before `session.final`.
+6. **The backlog stays owed until the service has it.** Sending it settles nothing: the connection
+   can drop with the backlog (or `share.resume`) still on its way, and `welcome.witness.nextSeq` is
+   already past those events, so resending from `nextSeq` would skip them. The app keeps every seq
+   it sent only as a digest as owed until a `receipts` message whose `re` is the id of the `events`
+   message carrying its content includes that seq ([13.3](#133-receipts-in-answer)). After every
+   reconnect it sends the content of everything still owed again, once sharing is on or the room
+   has ended, and it sends `session.final` only when nothing is owed. Sending content twice is
+   harmless: the service answers it with the stored receipt (13.1 step 5). `welcome` does not say
+   which digest-only events still lack content; the app's own record decides.
+
+**When a pause ends.** The certificate's pause times are the service's clock: a pause starts when
+the service receives `share.pause` and ends when it receives `share.resume`. If `share.resume` is
+lost with a connection, the app sends it again after reconnecting, so the certificate shows the
+pause ending at the reconnect. That is correct as specified: the service cannot know an earlier
+time. The candidate's own moment of resuming is in the log, as `room.resumed` (its `ts` and
+`pausedMs`, the candidate's clock).
 
 **Pause is not off the record.** Everything recorded during a pause stays in the log, reaches the
 service on resume or at the end, and is in the report. The candidate is told this before pausing.
@@ -805,7 +826,10 @@ service accepted is witnessed exactly like an event.
 ### 13.3 Receipts in answer
 
 The service answers every `events` or `digests` message with one `receipts` message holding the
-receipt for each item, new or stored, in order. A receipt is final: it never changes and is never
+receipt for each item, new or stored, in order, with `re` set to the `id` of the message it answers
+(when it stops part way with an error, the `receipts` for the items before it, with the same `re`).
+Answers to `receipts.request` carry `re` too. The app relies on `re` to know that content it owed
+has arrived ([10](#10-pausing), item 6). A receipt is final: it never changes and is never
 issued twice with different content for the same seq.
 
 ### 13.4 Gaps

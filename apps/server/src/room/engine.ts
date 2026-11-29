@@ -93,6 +93,10 @@ const DEFAULT_BACKOFF = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
 const NO_RECONNECT = new Set([4401, 4403, 4404, 4410, 4422]);
 /** Frame size the WebSocket layer accepts at all; the parser then applies the 256 KiB rule. */
 const SOCKET_MAX_PAYLOAD = 1024 * 1024;
+/** Reconnections tried to deliver a decline or a waiting-room leave before giving up. */
+const FAREWELL_ATTEMPTS = 6;
+/** How long to wait for the service to answer a decline or a waiting-room leave before closing. */
+const FAREWELL_WAIT_MS = 10_000;
 const ENVELOPE_SLACK = 512;
 
 type Body<T extends CandidateInbound["type"]> = Extract<CandidateInbound, { type: T }>["body"];
@@ -129,8 +133,20 @@ interface Room {
   /** Every receipt received, as canonical JSON by seq (a receipt never changes). */
   receipts: Map<number, string>;
   lastReceiptProgress: number;
-  /** Seqs the service has only as a digest; their content goes on resume or at the end. */
+  /**
+   * Seqs the service has only as a digest. Their content is owed until a `receipts` reply to the
+   * `events` message carrying it arrives (matched by `re`); until then it is sent again on every
+   * new connection, on resume or at the end. Sending alone never settles it.
+   */
   digestOnly: Set<number>;
+  /** On this connection: `events` message id -> owed seqs whose content it carried. */
+  contentSent: Map<string, number[]>;
+  /** On this connection: owed seqs whose content is sent and not yet confirmed. */
+  contentInFlight: Set<number>;
+  /** The connection (generation) `leave` was last sent on; it is sent again on a new one until the room has ended. */
+  leaveSentOn: number | null;
+  /** A decline or waiting-room leave the service has not yet confirmed (by ending the room or closing normally). */
+  farewell: { type: "consent.decline" | "leave"; body: { reason: string | null } } | null;
   /** The candidate's choice. */
   paused: boolean;
   /** Seq of the `room.paused` event that began the current pause. */
@@ -241,8 +257,7 @@ export class RoomEngine extends EventEmitter<{ change: [RoomView] }> {
     return this.#serial(async () => {
       const room = this.#requireRoom();
       if (room.phase !== "consent") throw wrongPhase(room.phase, "decline");
-      this.#send("consent.decline", { reason });
-      this.#finish(room, { reason: "declined", by: null, at: now(), message: "You declined. Nothing was shared and the room has ended." });
+      this.#sayFarewell(room, "consent.decline", reason, { reason: "declined", by: null, at: now(), message: "You declined. Nothing was shared and the room has ended." });
       return this.view();
     });
   }
@@ -287,9 +302,8 @@ export class RoomEngine extends EventEmitter<{ change: [RoomView] }> {
       if (room.phase === "ended" || room.phase === "idle") throw wrongPhase(room.phase, "leave");
       if (room.phase === "ending") return this.view();
       if (room.session === null) {
-        this.#send("leave", { reason });
         const waiting = room.phase === "waiting" || room.phase === "connecting" || room.phase === "joining";
-        this.#finish(room, {
+        this.#sayFarewell(room, "leave", reason, {
           reason: waiting ? "left_waiting" : "candidate_left",
           by: null,
           at: now(),
@@ -455,6 +469,9 @@ export class RoomEngine extends EventEmitter<{ change: [RoomView] }> {
     room.connection = { ...room.connection, status: room.connection.attempt > 0 ? "reconnecting" : "connecting", nextAttemptAt: null };
     room.synced = false;
     room.finalSent = false;
+    // Nothing sent on an earlier connection counts as delivered unless the service confirmed it.
+    room.contentSent.clear();
+    room.contentInFlight.clear();
     const socket = new WebSocket(room.join.wsUrl, ROOM_WS_PROTOCOL, { handshakeTimeout: 15_000, maxPayload: SOCKET_MAX_PAYLOAD });
     this.#socket = socket;
     socket.on("open", () => {
@@ -488,7 +505,16 @@ export class RoomEngine extends EventEmitter<{ change: [RoomView] }> {
       this.#socket = null;
       room.synced = false;
       room.connection = { ...room.connection, lastCloseCode: code };
-      if (room.phase === "ended" || this.#closed) {
+      if (room.farewell !== null && !this.#closed && room.phase === "ended") {
+        // A decline or a waiting-room leave the service may not have heard. A normal close or a
+        // refusal means it did (or that nothing more can be said); a broken connection means ask again.
+        if (code === 1000 || NO_RECONNECT.has(code) || room.connection.attempt >= FAREWELL_ATTEMPTS) {
+          room.farewell = null;
+          room.connection = { ...room.connection, status: "closed" };
+        } else {
+          this.#scheduleReconnect(room);
+        }
+      } else if (room.phase === "ended" || this.#closed) {
         room.connection = { ...room.connection, status: "closed" };
       } else if (NO_RECONNECT.has(code)) {
         room.connection = { ...room.connection, status: "closed" };
@@ -507,7 +533,7 @@ export class RoomEngine extends EventEmitter<{ change: [RoomView] }> {
     if (this.#reconnectTimer !== null) clearTimeout(this.#reconnectTimer);
     this.#reconnectTimer = setTimeout(() => {
       this.#reconnectTimer = null;
-      if (this.#room === room && room.phase !== "ended") this.#connect();
+      if (this.#room === room && (room.phase !== "ended" || room.farewell !== null)) this.#connect();
     }, wait);
     this.#reconnectTimer.unref();
   }
@@ -558,10 +584,12 @@ export class RoomEngine extends EventEmitter<{ change: [RoomView] }> {
     }
   }
 
-  #send(type: CandidateOutbound["type"], body: unknown): boolean {
-    if (!this.#socketOpen()) return false;
-    this.#socket!.send(JSON.stringify({ v: ROOM_PROTOCOL_VERSION, type, id: `c${++this.#messageId}`, body }));
-    return true;
+  /** Sends one message; returns its id, or null when there is no open connection. */
+  #send(type: CandidateOutbound["type"], body: unknown): string | null {
+    if (!this.#socketOpen()) return null;
+    const id = `c${++this.#messageId}`;
+    this.#socket!.send(JSON.stringify({ v: ROOM_PROTOCOL_VERSION, type, id, body }));
+    return id;
   }
 
   #tick(): void {
@@ -615,6 +643,7 @@ export class RoomEngine extends EventEmitter<{ change: [RoomView] }> {
         return this.#onRoster(room, message.body);
       case "state":
         room.serviceState = message.body.state;
+        if (message.body.state === "ended") room.leavePending = false;
         if (room.session !== null && (message.body.state === "live" || message.body.state === "paused")) room.consentConfirmed = true;
         this.#changed();
         return;
@@ -623,7 +652,7 @@ export class RoomEngine extends EventEmitter<{ change: [RoomView] }> {
       case "consent.request":
         return this.#onConsentRequest(room, message.body);
       case "receipts":
-        return this.#onReceipts(room, message.body.receipts);
+        return this.#onReceipts(room, message.body.receipts, message.re ?? null);
       case "question":
       case "snippet":
       case "timer":
@@ -642,6 +671,13 @@ export class RoomEngine extends EventEmitter<{ change: [RoomView] }> {
     const join = room.join!;
     room.connection = { ...room.connection, status: "open", attempt: 0, nextAttemptAt: null };
     room.serviceState = body.state;
+    if (room.farewell !== null) {
+      // Reconnected only to say a decline or leave again, unless the room already took it.
+      if (body.state === "ended") this.#farewellDone(room);
+      else this.#send(room.farewell.type, room.farewell.body);
+      return;
+    }
+    if (room.phase === "ended") return;
     if (body.participantId !== join.participantId || body.interviewId !== join.interviewId || body.role !== "candidate") {
       this.#error(room, "welcome", "The room welcomed someone other than this candidate.");
       this.#closeSocket(1000);
@@ -660,6 +696,7 @@ export class RoomEngine extends EventEmitter<{ change: [RoomView] }> {
       // The service never bound our consent: give it again, then stream from the start.
       this.#send("consent.give", { descriptorHash: room.session.consentHash, session: room.session.id });
       room.cursor = 0;
+      room.digestOnly.clear();
     } else if (witness.session !== room.session.id) {
       this.#stop(room, "The room is bound to a different session from the one on this machine.");
       return;
@@ -675,6 +712,9 @@ export class RoomEngine extends EventEmitter<{ change: [RoomView] }> {
         return;
       }
       room.cursor = witness.nextSeq;
+      // Digests the service never witnessed are sent again from the cursor; those it did still
+      // owe their content, whatever was sent on the lost connection.
+      for (const seq of room.digestOnly) if (seq >= witness.nextSeq) room.digestOnly.delete(seq);
       if (room.receiptNext < witness.nextSeq) this.#send("receipts.request", { fromSeq: room.receiptNext });
     }
     room.synced = true;
@@ -771,9 +811,20 @@ export class RoomEngine extends EventEmitter<{ change: [RoomView] }> {
     this.#changed();
   }
 
-  #onReceipts(room: Room, receipts: ReadonlyArray<WitnessReceipt>): void {
+  #onReceipts(room: Room, receipts: ReadonlyArray<WitnessReceipt>, re: string | null): void {
     const session = room.session;
     if (session === null) return;
+    // The service's answer to an `events` message that carried owed content: that content has
+    // arrived. Only this settles it; having sent it does not.
+    const carried = re === null ? undefined : room.contentSent.get(re);
+    if (carried !== undefined) {
+      room.contentSent.delete(re!);
+      const answered = new Set(receipts.map((receipt) => receipt.seq));
+      for (const seq of carried) {
+        room.contentInFlight.delete(seq);
+        if (answered.has(seq)) room.digestOnly.delete(seq);
+      }
+    }
     const store = this.#host.store;
     const stored = room.receipts;
     const fresh: WitnessReceipt[] = [];
@@ -879,11 +930,13 @@ export class RoomEngine extends EventEmitter<{ change: [RoomView] }> {
         expired: "The interview expired before it started. Nothing was shared.",
         service_ended: "The interview was cancelled. Nothing was shared.",
       };
-      if (room.ended === null) this.#finish(room, { reason: body.reason, by: body.by, at: body.endedAt, message: reasons[body.reason] });
+      if (room.farewell !== null) this.#farewellDone(room);
+      else if (room.ended === null) this.#finish(room, { reason: body.reason, by: body.by, at: body.endedAt, message: reasons[body.reason] });
       else this.#closeSocket(1000);
       return;
     }
     room.serviceState = "ended";
+    room.leavePending = false;
     if (!room.ending) await this.#endLocally(room, body.reason, body.by === null ? null : participantOnly(body.by), body.endedAt);
     this.#flush();
     this.#changed();
@@ -927,7 +980,9 @@ export class RoomEngine extends EventEmitter<{ change: [RoomView] }> {
       room.leavePending = false;
       return;
     }
-    if (this.#send("leave", { reason: null })) room.leavePending = false;
+    // Owed until the room has ended: once per connection, so a leave lost with a connection goes again.
+    if (room.leaveSentOn === this.#generation) return;
+    if (this.#send("leave", { reason: null }) !== null) room.leaveSentOn = this.#generation;
   }
 
   #maybeFinished(room: Room): void {
@@ -952,6 +1007,39 @@ export class RoomEngine extends EventEmitter<{ change: [RoomView] }> {
     this.#error(room, "stopped", message);
     room.phase = "ended";
     room.ended = { reason: "stopped", by: null, at: now(), message: `${message} Your session is kept on this machine.` };
+    this.#closeSocket(1000);
+    room.connection = { ...room.connection, status: "closed" };
+    this.#changed();
+  }
+
+  /**
+   * Ends the room here at once, but keeps the connection until the service confirms it heard
+   * (it ends the room or closes normally). A connection lost first is reopened to say it again.
+   */
+  #sayFarewell(room: Room, type: "consent.decline" | "leave", reason: string | null, ended: RoomEndView): void {
+    room.phase = "ended";
+    room.ended = ended;
+    if (room.join === null) {
+      this.#finish(room, ended);
+      return;
+    }
+    room.farewell = { type, body: { reason } };
+    this.#send(type, room.farewell.body);
+    const timer = setTimeout(() => {
+      if (this.#room === room && room.farewell !== null && this.#socketOpen()) {
+        room.farewell = null;
+        this.#closeSocket(1000);
+        room.connection = { ...room.connection, status: "closed" };
+        this.#changed();
+      }
+    }, FAREWELL_WAIT_MS);
+    timer.unref();
+    this.#changed();
+  }
+
+  /** The service confirmed the farewell: stop. */
+  #farewellDone(room: Room): void {
+    room.farewell = null;
     this.#closeSocket(1000);
     room.connection = { ...room.connection, status: "closed" };
     this.#changed();
@@ -990,11 +1078,19 @@ export class RoomEngine extends EventEmitter<{ change: [RoomView] }> {
       room.servicePaused = false;
     }
     if ((room.ending || (!room.paused && !room.servicePaused)) && room.digestOnly.size > 0) {
-      // The paused backlog's content, now that sharing is back on or the room has ended.
-      const seqs = [...room.digestOnly].sort((a, b) => a - b);
+      // The paused backlog's content, now that sharing is back on or the room has ended. It stays
+      // owed until the service answers the message that carried it (#onReceipts); on a new
+      // connection it is sent again.
+      const seqs = [...room.digestOnly].filter((seq) => !room.contentInFlight.has(seq)).sort((a, b) => a - b);
       const events = seqs.map((seq) => this.#event(room, seq)).filter((event): event is FledgeEvent => event !== null);
-      for (const batch of batches(events)) this.#send("events", { events: batch });
-      room.digestOnly.clear();
+      for (const batch of batches(events)) {
+        if (batch.length === 0) break;
+        const id = this.#send("events", { events: batch });
+        if (id === null) break;
+        const carried = batch.map((event) => event.seq);
+        room.contentSent.set(id, carried);
+        for (const seq of carried) room.contentInFlight.add(seq);
+      }
     }
 
     for (;;) {
@@ -1127,6 +1223,10 @@ function newRoom(origin: string, displayName: string): Room {
     receipts: new Map(),
     lastReceiptProgress: Date.now(),
     digestOnly: new Set(),
+    contentSent: new Map(),
+    contentInFlight: new Set(),
+    leaveSentOn: null,
+    farewell: null,
     paused: false,
     pausedSeq: null,
     pausedAt: null,

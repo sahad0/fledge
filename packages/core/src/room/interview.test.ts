@@ -81,9 +81,14 @@ class CandidateApp {
     }
   }
 
-  async send(type: CandidateOutbound["type"], body: unknown) {
+  /** Owed content in flight: message id -> seqs. Content stays owed until the answer to that message. */
+  readonly contentSent = new Map<string, number[]>();
+
+  async send(type: CandidateOutbound["type"], body: unknown, carries: number[] = []) {
     if (!this.online) return;
-    await this.service.fromCandidate(wire(type, body));
+    const id = nextId();
+    if (carries.length > 0) this.contentSent.set(id, carries);
+    await this.service.fromCandidate(JSON.stringify({ v: 1, type, id, body }));
   }
 
   async pause() {
@@ -97,8 +102,9 @@ class CandidateApp {
   async resume() {
     this.paused = false;
     await this.send("share.resume", {});
-    const backlog = this.backlog.splice(0);
-    if (backlog.length > 0) await this.send("events", { events: backlog.map((seq) => this.events[seq]) });
+    // Sending the backlog does not settle it: it stays owed until the service answers (spec 10).
+    const backlog = [...this.backlog];
+    if (backlog.length > 0) await this.send("events", { events: backlog.map((seq) => this.events[seq]) }, backlog);
     await this.emit("room.resumed", "room", { pausedMs: Math.round((this.clock.seconds - this.pausedAt!) * 1000), eventsWhilePaused: this.pausedCount });
   }
 
@@ -142,9 +148,16 @@ class CandidateApp {
         await this.send("events", { events: this.events.slice(0, 2) });
         return;
       }
-      case "receipts":
+      case "receipts": {
         for (const receipt of message.body.receipts) this.receipts.set(receipt.seq, receipt);
+        const carried = message.re === undefined ? undefined : this.contentSent.get(message.re);
+        if (carried !== undefined) {
+          this.contentSent.delete(message.re!);
+          const answered = new Set(message.body.receipts.map((receipt) => receipt.seq));
+          for (const seq of carried) if (answered.has(seq)) this.backlog.splice(this.backlog.indexOf(seq), 1);
+        }
         return;
+      }
       case "question":
         this.shown.push(`question: ${message.body.text}`);
         await this.emit("room.question", "room", { messageId: message.body.messageId, from: message.body.from, text: message.body.text });
@@ -212,8 +225,8 @@ class FakeService {
     this.signer = signer;
   }
 
-  async toCandidate(type: CandidateInbound["type"], body: unknown) {
-    await this.candidate.deliver(wire(type, body));
+  async toCandidate(type: CandidateInbound["type"], body: unknown, re?: string) {
+    await this.candidate.deliver(wire(type, body, re));
   }
   toStaff(type: StaffInbound["type"], body: unknown) {
     this.interviewer.deliver(wire(type, body));
@@ -261,7 +274,7 @@ class FakeService {
           else throw new Error(`witness refused event ${event.seq}: ${outcome.kind}`);
           if (outcome.kind !== "duplicate") fresh.push(event);
         }
-        await this.toCandidate("receipts", { receipts });
+        await this.toCandidate("receipts", { receipts }, message.id);
         if (!this.paused && fresh.length > 0) this.toStaff("feed", { events: fresh, receipts });
         return;
       }
@@ -273,14 +286,14 @@ class FakeService {
           receipts.push(outcome.receipt);
           this.pausedEvents += 1;
         }
-        await this.toCandidate("receipts", { receipts });
+        await this.toCandidate("receipts", { receipts }, message.id);
         this.toStaff("feed.paused", { pausedSince: this.pausedSince!, eventsWhilePaused: this.pausedEvents, lastEventAt: now });
         return;
       }
       case "receipts.request": {
         const receipts = this.ledger.receipts(message.body.fromSeq);
         for (let index = 0; index < receipts.length; index += 256) {
-          await this.toCandidate("receipts", { receipts: receipts.slice(index, index + 256) });
+          await this.toCandidate("receipts", { receipts: receipts.slice(index, index + 256) }, message.id);
         }
         return;
       }
@@ -392,6 +405,8 @@ describe("a simulated interview", () => {
     await service.fromInterviewer("room.end", {});
 
     expect(candidate.certificate?.status).toBe("complete");
+    expect(candidate.backlog).toEqual([]);
+    expect(candidate.certificate?.digestOnly).toEqual([]);
     expect(candidate.certificate?.eventCount).toBe(candidate.events.length);
     expect(candidate.receipts.size).toBe(candidate.events.length);
     expect(candidate.events.map((event) => event.type)).toEqual([

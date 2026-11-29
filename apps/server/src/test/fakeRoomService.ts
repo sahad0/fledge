@@ -60,6 +60,13 @@ export class FakeRoomService {
   extraOnWelcome: string[] = [];
   /** Failures inside the fake itself; a test should find none. */
   readonly errors: string[] = [];
+  /** When set, the first candidate frame it matches is lost with the connection (then it clears). */
+  dropWhen: ((sent: Sent) => boolean) | null = null;
+  /** Frames lost that way. */
+  readonly dropped: Sent[] = [];
+  #dead = new WeakSet<WebSocket>();
+  /** The id of the candidate message being answered; receipts replies carry it as `re`, as the Python service does. */
+  #re: string | undefined;
   #queue: Promise<void> = Promise.resolve();
 
   readonly #options: FakeRoomOptions;
@@ -188,10 +195,14 @@ export class FakeRoomService {
   }
 
   /** Sends to the candidate; returns false when it is offline. */
-  send(type: CandidateInbound["type"] | string, body: unknown): boolean {
-    if (this.#socket === null) return false;
-    this.#socket.send(this.#frame(type, body));
+  send(type: CandidateInbound["type"] | string, body: unknown, re?: string): boolean {
+    if (this.#socket === null || this.#dead.has(this.#socket)) return false;
+    this.#socket.send(this.#frame(type, body, re));
     return true;
+  }
+
+  #receipts(receipts: WitnessReceipt[]): void {
+    this.send("receipts", { receipts }, this.#re);
   }
 
   sendRaw(text: string): void {
@@ -225,11 +236,23 @@ export class FakeRoomService {
   }
 
   async #onFrame(ws: WebSocket, text: string): Promise<void> {
+    // A cut connection delivers nothing more, even frames already on their way.
+    if (this.#dead.has(ws)) return;
     const parsed = parseRoomMessage("fromCandidate", text);
     if (!parsed.ok) throw new Error(`fake service refused a candidate frame: ${parsed.code} ${parsed.detail}`);
     const message = parsed.message as CandidateOutbound;
     const sent = { type: message.type, body: message.body as any };
+    const cut = this.dropWhen;
+    if (cut !== null && cut(sent)) {
+      // The network fails just as this frame is on its way: it and everything after it is lost.
+      this.dropWhen = null;
+      this.dropped.push(sent);
+      this.#dead.add(ws);
+      ws.terminate();
+      return;
+    }
     this.received.push(sent);
+    this.#re = message.id;
     for (const waiter of [...this.#waiters]) {
       if (waiter.match(sent)) {
         this.#waiters.splice(this.#waiters.indexOf(waiter), 1);
@@ -310,12 +333,12 @@ export class FakeRoomService {
             if ((outcome.kind === "witnessed" && this.#state !== "paused") || outcome.kind === "content_verified") this.feed.push(event);
             continue;
           }
-          if (receipts.length > 0) this.send("receipts", { receipts: receipts.splice(0) });
+          if (receipts.length > 0) this.#receipts(receipts.splice(0));
           if (outcome.kind === "gap") return this.#error("seq_gap", "gap", false, { seq: outcome.expectedSeq });
           if (outcome.kind === "fork" || outcome.kind === "chain_broken") return this.#error(outcome.kind, "witnessing stopped", true, { seq: outcome.seq });
           return this.#error(outcome.kind === "broken" ? "witness_broken" : "wrong_session", outcome.kind, outcome.kind === "broken");
         }
-        if (receipts.length > 0) this.send("receipts", { receipts });
+        if (receipts.length > 0) this.#receipts(receipts);
         return;
       }
       case "digests": {
@@ -327,12 +350,12 @@ export class FakeRoomService {
           if (outcome.kind === "witnessed" || outcome.kind === "duplicate") receipts.push(outcome.receipt);
           else return this.#error(outcome.kind === "gap" ? "seq_gap" : "fork", outcome.kind, outcome.kind !== "gap");
         }
-        this.send("receipts", { receipts });
+        this.#receipts(receipts);
         return;
       }
       case "receipts.request": {
         const receipts = this.#ledger?.receipts(message.body.fromSeq) ?? [];
-        for (let index = 0; index < receipts.length; index += 256) this.send("receipts", { receipts: receipts.slice(index, index + 256) });
+        for (let index = 0; index < receipts.length; index += 256) this.#receipts(receipts.slice(index, index + 256));
         return;
       }
       case "share.pause":
