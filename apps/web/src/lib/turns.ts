@@ -1,5 +1,6 @@
 import type { FledgeEvent, Json, KeyMoment } from "@fledge/core";
 
+import { companyStatement, verificationSuffix } from "./company.ts";
 import { formatStats } from "./diff.ts";
 import { testCounts, toolInputHint } from "./events.ts";
 import { formatClock, formatDuration, plural, truncate } from "./format.ts";
@@ -141,7 +142,7 @@ function consentText(data: { [key: string]: Json }): string {
   const files = record(consent?.shared)?.workspaceFiles === true ? "Interviewers could open files" : "Interviewers could not open files";
   const days = num(consent?.retentionDays);
   return [
-    `The candidate agreed to share this session with ${company} through ${service}.`,
+    `The candidate agreed to share this session with ${company} ${verificationSuffix(companyStatement(consent?.company), service)} through ${service}.`,
     people.length > 0 ? `In the room: ${people.join(", ")}.` : null,
     `${files}${days === null ? "" : `; kept ${plural(days, "day")}`}.`,
   ]

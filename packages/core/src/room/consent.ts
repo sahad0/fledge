@@ -35,6 +35,47 @@ export type Participant = z.infer<typeof Participant>;
 export const CONSENT_KIND = "fledge.consent";
 
 /**
+ * A DNS hostname as the verification names it: lower-case ASCII (an internationalised name in its
+ * punycode `xn--` form), at most 253 characters, at least two labels of 1 to 63 letters, digits
+ * and hyphens that neither start nor end with a hyphen, and a last label that is not all digits
+ * (so an IP address is never a domain here). No trailing dot.
+ */
+export const VerifiedDomain = z
+  .string()
+  .min(1)
+  .max(253)
+  .refine(
+    (domain) =>
+      /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(domain) &&
+      domain.split(".").every((label) => label.length <= 63 && !label.startsWith("-") && !label.endsWith("-")) &&
+      !/^\d+$/.test(domain.split(".").at(-1)!),
+    "not a lower-case ASCII domain name",
+  );
+
+/**
+ * What the rooms service states about who the company is. It is the service's statement, worth as
+ * much as the candidate's trust in that service. `dns`: the company showed it controlled `domain`
+ * (a DNS TXT record) at `verifiedAt`; that says nothing about whether `name` is its legal name.
+ * `manual`: the service's operator says it checked the company by hand; `domain` is the domain
+ * they checked, or null.
+ */
+export const CompanyVerification = z
+  .discriminatedUnion("status", [
+    z.strictObject({ status: z.literal("unverified") }),
+    z.strictObject({
+      status: z.literal("verified"),
+      method: z.enum(["dns", "manual"]),
+      domain: VerifiedDomain.nullable(),
+      verifiedAt: IsoTime,
+    }),
+  ])
+  .refine((verification) => verification.status !== "verified" || verification.method !== "dns" || verification.domain !== null, {
+    message: "a DNS verification names its domain",
+    path: ["domain"],
+  });
+export type CompanyVerification = z.infer<typeof CompanyVerification>;
+
+/**
  * Strict: a descriptor with a field this app does not know is refused, because the app could not
  * show it to the candidate.
  */
@@ -48,7 +89,8 @@ export const ConsentDescriptor = z.strictObject({
     origin: z.string().regex(/^https:\/\/[^\s/]+$/),
     witnessKeyIds: z.array(z.string().regex(/^[0-9a-f]{16}$/)).min(1).max(8),
   }),
-  company: z.strictObject({ name: z.string().min(1).max(200) }),
+  /** `name` is what the company typed; `verification` is what the rooms service says it checked. */
+  company: z.strictObject({ name: z.string().min(1).max(200), verification: CompanyVerification }),
   /** Everyone in the room when consent is asked, the candidate included. */
   participants: z.array(Participant).min(1).max(50),
   /**
@@ -74,8 +116,19 @@ export const ConsentDescriptor = z.strictObject({
 });
 export type ConsentDescriptor = z.infer<typeof ConsentDescriptor>;
 
+/**
+ * A descriptor as an already-recorded `room.joined` may hold it. Logs recorded before
+ * `company.verification` existed lack it; such a descriptor still verifies against its hash (the
+ * hash covers exactly what was recorded) and shows as "not stated", never as "unverified". The
+ * service may send only the strict `ConsentDescriptor`.
+ */
+export const RecordedConsentDescriptor = ConsentDescriptor.extend({
+  company: z.strictObject({ name: z.string().min(1).max(200), verification: CompanyVerification.optional() }),
+});
+export type RecordedConsentDescriptor = z.infer<typeof RecordedConsentDescriptor>;
+
 /** sha256 hex of the descriptor's canonical JSON: what `consent.give` carries. */
-export const hashConsent = (descriptor: ConsentDescriptor): Promise<string> =>
+export const hashConsent = (descriptor: ConsentDescriptor | RecordedConsentDescriptor): Promise<string> =>
   sha256HexAsync(canonicalJson(descriptor));
 
 /** What changed in the roster between the descriptor the candidate agreed to and now. */

@@ -13,6 +13,7 @@ import {
   WitnessLedger,
   type CandidateInbound,
   type CandidateOutbound,
+  type CompanyVerification,
   type ConsentDescriptor,
   type EndReason,
   type FledgeEvent,
@@ -36,6 +37,8 @@ export interface FakeRoomOptions {
   /** Builds the descriptor for the current roster; tests override fields through it. */
   readonly descriptor: (base: ConsentDescriptor) => ConsentDescriptor;
   readonly serviceName?: string;
+  /** What the service says it checked about the company; a DNS-verified domain by default. */
+  readonly verification?: CompanyVerification;
 }
 
 type Sent = { readonly type: string; readonly body: any };
@@ -223,7 +226,10 @@ export class FakeRoomService {
       kind: "fledge.consent",
       interviewId: this.interviewId,
       service: { name: this.#options.serviceName ?? "Fake Rooms", origin: this.origin.replace("http://", "https://"), witnessKeyIds: [this.#options.signer.keyId] },
-      company: { name: this.#options.company },
+      company: {
+        name: this.#options.company,
+        verification: this.#options.verification ?? { status: "verified", method: "dns", domain: "acme-robotics.example", verifiedAt: "2026-10-15T12:00:00.000Z" },
+      },
       participants: this.#roster,
       shared: { events: true, workspaceFiles: true },
       retentionDays: 30,

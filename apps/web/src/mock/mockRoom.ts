@@ -5,6 +5,7 @@
 // connection or end the room for any reason.
 import type {
   ApiErrorCode,
+  CompanyVerification,
   ConsentDescriptor,
   EventData,
   EventType,
@@ -41,6 +42,7 @@ export const MOCK_ROOM_SCRIPT = {
   admit: 2500,
   descriptor: 500,
   someoneJoinsDuringConsent: 8000,
+  verificationChanges: 4000,
   start: 800,
   question: 3000,
   snippet: 7000,
@@ -53,7 +55,40 @@ export const MOCK_ROOM_SCRIPT = {
   certificate: 1500,
 } as const;
 
-export const MOCK_ROOM_CODES = { missing: "FLG-000-000", denied: "FLG-DEN-1ED", refused: "FLG-REF-VSE" } as const;
+export const MOCK_ROOM_CODES = {
+  missing: "FLG-000-000",
+  denied: "FLG-DEN-1ED",
+  refused: "FLG-REF-VSE",
+  /** The company verified by hand by the service's operator, no domain. */
+  manual: "FLG-MAN-0A1",
+  /** Verified by hand, with the domain the operator checked. */
+  manualDomain: "FLG-MAN-D0M",
+  /** Nobody has verified the company. */
+  unverified: "FLG-NEW-C0D",
+  /** A DNS-verified company through a service whose keys this copy of Fledge has built in. */
+  pinned: "FLG-P1N-NED",
+  /** The verification changes while the consent sheet is open (DNS, then unverified). */
+  verificationChanges: "FLG-VER-CHG",
+} as const;
+
+/** Every other code: a DNS-verified company through a service this copy of Fledge does not know. */
+type CompanyCase = "dns" | "manual" | "manualDomain" | "unverified" | "changes";
+
+const VERIFIED_AT = "2026-10-15T12:00:00.000Z";
+const verificationFor = (company: CompanyCase, version: number): CompanyVerification => {
+  switch (company) {
+    case "manual":
+      return { status: "verified", method: "manual", domain: null, verifiedAt: VERIFIED_AT };
+    case "manualDomain":
+      return { status: "verified", method: "manual", domain: "acme-robotics.com", verifiedAt: VERIFIED_AT };
+    case "unverified":
+      return { status: "unverified" };
+    case "changes":
+      return version > 1 ? { status: "unverified" } : { status: "verified", method: "dns", domain: "acme-robotics.com", verifiedAt: VERIFIED_AT };
+    case "dns":
+      return { status: "verified", method: "dns", domain: "acme-robotics.com", verifiedAt: VERIFIED_AT };
+  }
+};
 
 const SERVICE_NAME = "Fledge Rooms (sample)";
 const HASH = (n: number) => n.toString(16).padStart(2, "0").repeat(32);
@@ -85,6 +120,8 @@ export class MockRoom {
   #origin = "";
   #displayName = "";
   #variant: "normal" | "denied" | "refused" = "normal";
+  #company: CompanyCase = "dns";
+  #pinned = false;
   #self: Participant = person("p_you", "candidate", "You");
   #descriptor: ConsentDescriptor | null = null;
   #descriptorVersion = 0;
@@ -166,12 +203,12 @@ export class MockRoom {
             descriptorHash: HASH(this.#descriptorVersion),
             receivedAt: this.#consentReceivedAt,
             refused: refused ? REFUSAL : null,
-            warnings: refused ? [] : [UNKNOWN_KEYS(this.#origin)],
+            warnings: refused || this.#pinned ? [] : [UNKNOWN_KEYS(this.#origin)],
           };
     return {
       ...base,
       phase: this.#phase,
-      service: { origin: this.#origin, name: this.#descriptor === null ? null : SERVICE_NAME, keysPinned: false, keysProblem: null },
+      service: { origin: this.#origin, name: this.#descriptor === null ? null : SERVICE_NAME, keysPinned: this.#pinned, keysProblem: null },
       interviewId: joined ? "iv_sample" : null,
       participantId: joined ? this.#self.id : null,
       displayName: this.#displayName,
@@ -220,6 +257,18 @@ export class MockRoom {
     if (code.ok && code.code === MOCK_ROOM_CODES.missing) fail("room_code_invalid", "That code does not work. Check it with the person who sent it.", 404);
     this.#reset();
     this.#variant = code.ok && code.code === MOCK_ROOM_CODES.denied ? "denied" : code.ok && code.code === MOCK_ROOM_CODES.refused ? "refused" : "normal";
+    const typed = code.ok ? code.code : "";
+    this.#company =
+      typed === MOCK_ROOM_CODES.manual
+        ? "manual"
+        : typed === MOCK_ROOM_CODES.manualDomain
+          ? "manualDomain"
+          : typed === MOCK_ROOM_CODES.unverified
+            ? "unverified"
+            : typed === MOCK_ROOM_CODES.verificationChanges
+              ? "changes"
+              : "dns";
+    this.#pinned = typed === MOCK_ROOM_CODES.pinned;
     this.#origin = origin;
     this.#displayName = request.displayName;
     this.#self = person("p_you", "candidate", request.displayName);
@@ -364,7 +413,13 @@ export class MockRoom {
     this.#changed();
     this.#after(MOCK_ROOM_SCRIPT.descriptor, () => {
       this.#issueDescriptor([this.#self, DANA]);
-      if (this.#variant === "normal") {
+      if (this.#variant === "normal" && this.#company === "changes") {
+        // The service's statement about the company changes while the sheet is open.
+        this.#after(MOCK_ROOM_SCRIPT.verificationChanges, () => {
+          if (this.#phase === "consent") this.#issueDescriptor([this.#self, DANA]);
+        });
+      } else if (this.#variant === "normal" && this.#company === "dns" && !this.#pinned) {
+        // Rooms that show one company state hold still, so the sheet can be read and compared.
         this.#after(MOCK_ROOM_SCRIPT.someoneJoinsDuringConsent, () => {
           if (this.#phase !== "consent") return;
           this.#roster = { version: 2, participants: [...(this.#roster?.participants ?? []), { ...LEE, connected: true }] };
@@ -382,7 +437,7 @@ export class MockRoom {
       kind: "fledge.consent",
       interviewId: "iv_sample",
       service: { name: SERVICE_NAME, origin: this.#origin.replace(/^http:/, "https:"), witnessKeyIds: ["5a1e0c3d9b7f2e41"] },
-      company: { name: "Acme Robotics Ltd" },
+      company: { name: "Acme Robotics Ltd", verification: verificationFor(this.#company, this.#descriptorVersion) },
       participants,
       shared: { events: true, workspaceFiles: true },
       retentionDays: 30,

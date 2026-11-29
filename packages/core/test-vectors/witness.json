@@ -46,7 +46,7 @@
         "interviewId": "iv_7Hq2KxP9",
         "service": "Fledge Rooms (test)",
         "participantId": "p_cand",
-        "consentHash": "9f01b4c9bba2cdd8fd0ca83e95e70460e9e57893bd2b1af7593b06b965183468",
+        "consentHash": "d9dabd0ed07f118a61b6eeb276304237b7e60680e60c685c3a9fa6c2c176a924",
         "consent": {
           "v": 1,
           "kind": "fledge.consent",
@@ -59,7 +59,13 @@
             ]
           },
           "company": {
-            "name": "Acme Robotics Ltd"
+            "name": "Acme Robotics Ltd",
+            "verification": {
+              "status": "verified",
+              "method": "dns",
+              "domain": "acme-robotics.example",
+              "verifiedAt": "2026-10-15T12:00:00.000Z"
+            }
           },
           "participants": [
             {
@@ -96,7 +102,7 @@
         }
       },
       "prev": "6d025bafa44bee5745165bdd3c014b2105c2108b058af30cbc98f22f55ca1542",
-      "hash": "68d468bc73ffad13ae4532da66f4bf8768e7e9a85196899cd834922ddc383d5b"
+      "hash": "1be22da80717b06e964f414dcec70fe0910fceb320dd485be0f9dff7f76be037"
     },
     {
       "v": 1,
@@ -112,8 +118,8 @@
         "chars": 66,
         "intent": "prompt"
       },
-      "prev": "68d468bc73ffad13ae4532da66f4bf8768e7e9a85196899cd834922ddc383d5b",
-      "hash": "bbf5efb528c6f7eb5593198739795858827acca8ac7c0cbac96225acc2dc24a7"
+      "prev": "1be22da80717b06e964f414dcec70fe0910fceb320dd485be0f9dff7f76be037",
+      "hash": "ad814bc7e4ae5ce93a9c7ad9922d20617f1fd954371a417147946a1c1c8319fd"
     },
     {
       "v": 1,
@@ -133,8 +139,8 @@
         },
         "terminalId": "term-1"
       },
-      "prev": "bbf5efb528c6f7eb5593198739795858827acca8ac7c0cbac96225acc2dc24a7",
-      "hash": "987dea70a5a3b81199a35fe7360d665d17a64b5ed4d7f15d6ec43df47739405b"
+      "prev": "ad814bc7e4ae5ce93a9c7ad9922d20617f1fd954371a417147946a1c1c8319fd",
+      "hash": "94aa8424b65051843922bb024a1dda98fcef63118c284aa95523ff04cbd83ced"
     },
     {
       "v": 1,
@@ -152,8 +158,8 @@
         "diff": "@@ -10,3 +10,4 @@\n-  return Math.round(amount * 100) / 100;\n+  // Work in pence: 1.005 * 100 is 100.49999999999999.\n+  return Math.round(Number(`${amount}e2`)) / 100;\n",
         "actor": "agent"
       },
-      "prev": "987dea70a5a3b81199a35fe7360d665d17a64b5ed4d7f15d6ec43df47739405b",
-      "hash": "f8d8cdc093184b13515e5edc6485ae7675a0edada7fc50aacd54b6f4e40f5f91"
+      "prev": "94aa8424b65051843922bb024a1dda98fcef63118c284aa95523ff04cbd83ced",
+      "hash": "6627218aff662dabfdf4344783b72e0abbe40d59a66e464d256cdccb07201882"
     },
     {
       "v": 1,
@@ -172,8 +178,8 @@
         },
         "text": "Why not use a decimal library? Café au lait, 中文."
       },
-      "prev": "f8d8cdc093184b13515e5edc6485ae7675a0edada7fc50aacd54b6f4e40f5f91",
-      "hash": "7d9fcd4cb484b30f19877dce26aef4e77c26b3d30a6b4c874780be6999c21a48"
+      "prev": "6627218aff662dabfdf4344783b72e0abbe40d59a66e464d256cdccb07201882",
+      "hash": "7c18c4323d6ca0ade5325b444d9d1345efad778ea7bed6910c65cd85f8340078"
     },
     {
       "v": 1,
@@ -191,8 +197,8 @@
         "durationMs": 812,
         "output": "not ok 1 - refunds 100.05\n  expected: 100.05\n  actual: 100.04\n"
       },
-      "prev": "7d9fcd4cb484b30f19877dce26aef4e77c26b3d30a6b4c874780be6999c21a48",
-      "hash": "1157ef3da4da154fa3cc362d58405ce0827c0386649390b913c1812c38c4c658"
+      "prev": "7c18c4323d6ca0ade5325b444d9d1345efad778ea7bed6910c65cd85f8340078",
+      "hash": "0242cc792e71b755b596cea23ac74c8e9419f2c9e34506b8647ea1a27b2f2b42"
     },
     {
       "v": 1,
@@ -203,8 +209,8 @@
       "type": "room.paused",
       "provider": null,
       "data": {},
-      "prev": "1157ef3da4da154fa3cc362d58405ce0827c0386649390b913c1812c38c4c658",
-      "hash": "18cb81faf79c69f9e03be820e55d8c8560bd8358670ac7207cdad0b8133e32a3"
+      "prev": "0242cc792e71b755b596cea23ac74c8e9419f2c9e34506b8647ea1a27b2f2b42",
+      "hash": "ae99a03be93894fe53c54ccdb9dab5cf9593ec1a92aca3775288e404641777fc"
     },
     {
       "v": 1,
@@ -223,8 +229,8 @@
         "runner": "node",
         "origin": "agent"
       },
-      "prev": "18cb81faf79c69f9e03be820e55d8c8560bd8358670ac7207cdad0b8133e32a3",
-      "hash": "eee263446f159fe7e284e6bc06e07936f0b02534b6c83174e7cac911aca17c7d"
+      "prev": "ae99a03be93894fe53c54ccdb9dab5cf9593ec1a92aca3775288e404641777fc",
+      "hash": "09eefe70a4f651b36297b351de58e82d18f0938b21a0248e333b1d4943d67209"
     },
     {
       "v": 1,
@@ -238,8 +244,8 @@
         "pausedMs": 99000,
         "eventsWhilePaused": 1
       },
-      "prev": "eee263446f159fe7e284e6bc06e07936f0b02534b6c83174e7cac911aca17c7d",
-      "hash": "393fbf4e5536e19d7faa67885049e84793193140be6c2a2af7eda19de3ee1c45"
+      "prev": "09eefe70a4f651b36297b351de58e82d18f0938b21a0248e333b1d4943d67209",
+      "hash": "ec45671a7758741e262eca2697ba114c1790ac339e59523b725fff27a4668c3d"
     },
     {
       "v": 1,
@@ -255,8 +261,8 @@
         "filesChanged": 2,
         "origin": "user"
       },
-      "prev": "393fbf4e5536e19d7faa67885049e84793193140be6c2a2af7eda19de3ee1c45",
-      "hash": "5c8e92db536f3b206fc6f33a502bf9fac8ab4d72aa3f874b43c491709b4a9865"
+      "prev": "ec45671a7758741e262eca2697ba114c1790ac339e59523b725fff27a4668c3d",
+      "hash": "4b98e268dfe54bd9cbc6995a0b481fcf69bb0e8e0c9061d1f7c27fb494731a90"
     },
     {
       "v": 1,
@@ -274,8 +280,8 @@
           "displayName": "Dana Okafor"
         }
       },
-      "prev": "5c8e92db536f3b206fc6f33a502bf9fac8ab4d72aa3f874b43c491709b4a9865",
-      "hash": "053e91ccffc9b1f222c9cdf1afb83e9077efd8f810d13225be2b3c2888678b41"
+      "prev": "4b98e268dfe54bd9cbc6995a0b481fcf69bb0e8e0c9061d1f7c27fb494731a90",
+      "hash": "da9cdacccfe656bfd685ff882c9b2d92ec54569a335c6b1825620eccef47d5fc"
     },
     {
       "v": 1,
@@ -288,8 +294,8 @@
       "data": {
         "reason": "room_ended"
       },
-      "prev": "053e91ccffc9b1f222c9cdf1afb83e9077efd8f810d13225be2b3c2888678b41",
-      "hash": "dd303617fe262403eb15ad688a3648791c3016901c6723415ce9ef41923a9383"
+      "prev": "da9cdacccfe656bfd685ff882c9b2d92ec54569a335c6b1825620eccef47d5fc",
+      "hash": "2673c170ea70df6db48341a6d6e94522e2e7f3aecedde00a233dc258ea609c36"
     }
   ],
   "receipts": [
@@ -319,17 +325,17 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 1,
-        "eventHash": "68d468bc73ffad13ae4532da66f4bf8768e7e9a85196899cd834922ddc383d5b",
+        "eventHash": "1be22da80717b06e964f414dcec70fe0910fceb320dd485be0f9dff7f76be037",
         "prev": "6d025bafa44bee5745165bdd3c014b2105c2108b058af30cbc98f22f55ca1542",
         "mode": "full",
         "receivedAt": "2026-11-02T09:00:20.400Z",
         "clockOffsetMs": 0,
         "prevReceipt": "42af67b7473abc6d46138a19ad1c26284857f5323feb5364ac49c0acdfa6e621",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "6DeCdlQFNJo2ymUfQMsMrHo-msjjBi66S8SAW7x184exFneepeqqh-xb0K8r8cr5RGQ6yvIfJ0j-wolGOy49CA"
+        "sig": "lBX73vmYyBA4ono2KhJCzYe9akdMZ6X0KtTXlKRA8vp2ya9vyeKOMkwyfN0PPKzcGX6QcfSCP_s0qc8C3vCODg"
       },
-      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"68d468bc73ffad13ae4532da66f4bf8768e7e9a85196899cd834922ddc383d5b\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"6d025bafa44bee5745165bdd3c014b2105c2108b058af30cbc98f22f55ca1542\",\"prevReceipt\":\"42af67b7473abc6d46138a19ad1c26284857f5323feb5364ac49c0acdfa6e621\",\"receivedAt\":\"2026-11-02T09:00:20.400Z\",\"seq\":1,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
-      "receiptHash": "60707b8cb4bf24cf46fc50037acb6f2b8fe1e9842e904385393bcf3e674b3c56"
+      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"1be22da80717b06e964f414dcec70fe0910fceb320dd485be0f9dff7f76be037\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"6d025bafa44bee5745165bdd3c014b2105c2108b058af30cbc98f22f55ca1542\",\"prevReceipt\":\"42af67b7473abc6d46138a19ad1c26284857f5323feb5364ac49c0acdfa6e621\",\"receivedAt\":\"2026-11-02T09:00:20.400Z\",\"seq\":1,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
+      "receiptHash": "0776998587b6e92f1d8cb18b0cbfcdf6ddafa8ef2eff227a1debced4ac995f01"
     },
     {
       "receipt": {
@@ -338,17 +344,17 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 2,
-        "eventHash": "bbf5efb528c6f7eb5593198739795858827acca8ac7c0cbac96225acc2dc24a7",
-        "prev": "68d468bc73ffad13ae4532da66f4bf8768e7e9a85196899cd834922ddc383d5b",
+        "eventHash": "ad814bc7e4ae5ce93a9c7ad9922d20617f1fd954371a417147946a1c1c8319fd",
+        "prev": "1be22da80717b06e964f414dcec70fe0910fceb320dd485be0f9dff7f76be037",
         "mode": "full",
         "receivedAt": "2026-11-02T09:00:45.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "60707b8cb4bf24cf46fc50037acb6f2b8fe1e9842e904385393bcf3e674b3c56",
+        "prevReceipt": "0776998587b6e92f1d8cb18b0cbfcdf6ddafa8ef2eff227a1debced4ac995f01",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "EZvc5oCVIlUVIhiTNCnxZlqobsGIelbaJTCqch1wYD2iYDakc4nacY4CUvMLcik5eW5NVTfLFjpEQ0vRS7tOCw"
+        "sig": "YTuuSBl5BhiaUobGBluUNMbeNpp1uJnwfgZCCAf1dx1PuEx4yAJbot7ERiNDxqFKiibEZUToSCg9jbxsCkebDw"
       },
-      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"bbf5efb528c6f7eb5593198739795858827acca8ac7c0cbac96225acc2dc24a7\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"68d468bc73ffad13ae4532da66f4bf8768e7e9a85196899cd834922ddc383d5b\",\"prevReceipt\":\"60707b8cb4bf24cf46fc50037acb6f2b8fe1e9842e904385393bcf3e674b3c56\",\"receivedAt\":\"2026-11-02T09:00:45.400Z\",\"seq\":2,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
-      "receiptHash": "0f4cf0752e270f2a0600525418b6f6e452df6d64b69ffbc937bbbc3b28c39d88"
+      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"ad814bc7e4ae5ce93a9c7ad9922d20617f1fd954371a417147946a1c1c8319fd\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"1be22da80717b06e964f414dcec70fe0910fceb320dd485be0f9dff7f76be037\",\"prevReceipt\":\"0776998587b6e92f1d8cb18b0cbfcdf6ddafa8ef2eff227a1debced4ac995f01\",\"receivedAt\":\"2026-11-02T09:00:45.400Z\",\"seq\":2,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
+      "receiptHash": "019dcc1d759f7775d774b11d237a77d0dfb405ec3836918421e0cfc0e9d824eb"
     },
     {
       "receipt": {
@@ -357,17 +363,17 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 3,
-        "eventHash": "987dea70a5a3b81199a35fe7360d665d17a64b5ed4d7f15d6ec43df47739405b",
-        "prev": "bbf5efb528c6f7eb5593198739795858827acca8ac7c0cbac96225acc2dc24a7",
+        "eventHash": "94aa8424b65051843922bb024a1dda98fcef63118c284aa95523ff04cbd83ced",
+        "prev": "ad814bc7e4ae5ce93a9c7ad9922d20617f1fd954371a417147946a1c1c8319fd",
         "mode": "full",
         "receivedAt": "2026-11-02T09:00:50.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "0f4cf0752e270f2a0600525418b6f6e452df6d64b69ffbc937bbbc3b28c39d88",
+        "prevReceipt": "019dcc1d759f7775d774b11d237a77d0dfb405ec3836918421e0cfc0e9d824eb",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "DpKQhF9aTOb74mWa-FE_hVwgrrgM1H4EsMTzlLKfxbM92qnXBPs14lm-ppA4ODX3sJJ4p7_g7HZ9_0QjHvISCw"
+        "sig": "aXqEczMLLokgtuIlW4lynFKxVPDmFRCpfCYVsQaPiqsCQp7aZ9BCUSH7Zl_bd97oEQhviiaMRMZvcM7zbJinCQ"
       },
-      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"987dea70a5a3b81199a35fe7360d665d17a64b5ed4d7f15d6ec43df47739405b\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"bbf5efb528c6f7eb5593198739795858827acca8ac7c0cbac96225acc2dc24a7\",\"prevReceipt\":\"0f4cf0752e270f2a0600525418b6f6e452df6d64b69ffbc937bbbc3b28c39d88\",\"receivedAt\":\"2026-11-02T09:00:50.400Z\",\"seq\":3,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
-      "receiptHash": "718887c367d0610df41d296349229bbf2786b4639bfde0cbf163bba979662f0f"
+      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"94aa8424b65051843922bb024a1dda98fcef63118c284aa95523ff04cbd83ced\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"ad814bc7e4ae5ce93a9c7ad9922d20617f1fd954371a417147946a1c1c8319fd\",\"prevReceipt\":\"019dcc1d759f7775d774b11d237a77d0dfb405ec3836918421e0cfc0e9d824eb\",\"receivedAt\":\"2026-11-02T09:00:50.400Z\",\"seq\":3,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
+      "receiptHash": "4b0370acc18e56c06ee16bc7ba9bf167089781196391b0ee8039560fceb6971f"
     },
     {
       "receipt": {
@@ -376,17 +382,17 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 4,
-        "eventHash": "f8d8cdc093184b13515e5edc6485ae7675a0edada7fc50aacd54b6f4e40f5f91",
-        "prev": "987dea70a5a3b81199a35fe7360d665d17a64b5ed4d7f15d6ec43df47739405b",
+        "eventHash": "6627218aff662dabfdf4344783b72e0abbe40d59a66e464d256cdccb07201882",
+        "prev": "94aa8424b65051843922bb024a1dda98fcef63118c284aa95523ff04cbd83ced",
         "mode": "full",
         "receivedAt": "2026-11-02T09:01:15.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "718887c367d0610df41d296349229bbf2786b4639bfde0cbf163bba979662f0f",
+        "prevReceipt": "4b0370acc18e56c06ee16bc7ba9bf167089781196391b0ee8039560fceb6971f",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "ClJdKxnJW1LOzOkEzwFsXkvGF33qJ67Gv6I89NTCidG1i7oH2D73YWHY9LvPIIjJyPHElREpPI601y2Dc-ayDQ"
+        "sig": "FoXjiHpTbf626sAXba1d92665aj-FRd0AIC24ZR6vMyXJWt45ugj_74S2REI_jHNCWCZnrOtXPEqgR4x_eAlAw"
       },
-      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"f8d8cdc093184b13515e5edc6485ae7675a0edada7fc50aacd54b6f4e40f5f91\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"987dea70a5a3b81199a35fe7360d665d17a64b5ed4d7f15d6ec43df47739405b\",\"prevReceipt\":\"718887c367d0610df41d296349229bbf2786b4639bfde0cbf163bba979662f0f\",\"receivedAt\":\"2026-11-02T09:01:15.400Z\",\"seq\":4,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
-      "receiptHash": "b5d652abfe3d1f2c8511b1527af767e33c02609693a50dced44fdf87ec9c5724"
+      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"6627218aff662dabfdf4344783b72e0abbe40d59a66e464d256cdccb07201882\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"94aa8424b65051843922bb024a1dda98fcef63118c284aa95523ff04cbd83ced\",\"prevReceipt\":\"4b0370acc18e56c06ee16bc7ba9bf167089781196391b0ee8039560fceb6971f\",\"receivedAt\":\"2026-11-02T09:01:15.400Z\",\"seq\":4,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
+      "receiptHash": "75345702dff5977322dee51246216adc157685920accb1d587b7d47a5e19b45f"
     },
     {
       "receipt": {
@@ -395,17 +401,17 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 5,
-        "eventHash": "7d9fcd4cb484b30f19877dce26aef4e77c26b3d30a6b4c874780be6999c21a48",
-        "prev": "f8d8cdc093184b13515e5edc6485ae7675a0edada7fc50aacd54b6f4e40f5f91",
+        "eventHash": "7c18c4323d6ca0ade5325b444d9d1345efad778ea7bed6910c65cd85f8340078",
+        "prev": "6627218aff662dabfdf4344783b72e0abbe40d59a66e464d256cdccb07201882",
         "mode": "full",
         "receivedAt": "2026-11-02T09:02:10.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "b5d652abfe3d1f2c8511b1527af767e33c02609693a50dced44fdf87ec9c5724",
+        "prevReceipt": "75345702dff5977322dee51246216adc157685920accb1d587b7d47a5e19b45f",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "QkC6RCsXvlgmqcoToaJlm7qIHlsX-gvRJ1SjG5o73irFpmLxd_03aE-s80nORfJwYd5C5RxVUIts-D7cA_i4Dg"
+        "sig": "oka8UG_Sua6JgKVKLwQN12rJndgPwDVHsfh68ByPGFB74g4epWxm0zY0Q_6O5DR1qSyR3XhtJawTvfABAzOIDg"
       },
-      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"7d9fcd4cb484b30f19877dce26aef4e77c26b3d30a6b4c874780be6999c21a48\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"f8d8cdc093184b13515e5edc6485ae7675a0edada7fc50aacd54b6f4e40f5f91\",\"prevReceipt\":\"b5d652abfe3d1f2c8511b1527af767e33c02609693a50dced44fdf87ec9c5724\",\"receivedAt\":\"2026-11-02T09:02:10.400Z\",\"seq\":5,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
-      "receiptHash": "7b917f4b359936d763ae09a69cf4fec55425de58aceea5dcb5aac79998c6019f"
+      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"7c18c4323d6ca0ade5325b444d9d1345efad778ea7bed6910c65cd85f8340078\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"6627218aff662dabfdf4344783b72e0abbe40d59a66e464d256cdccb07201882\",\"prevReceipt\":\"75345702dff5977322dee51246216adc157685920accb1d587b7d47a5e19b45f\",\"receivedAt\":\"2026-11-02T09:02:10.400Z\",\"seq\":5,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
+      "receiptHash": "5da985fe682e08df3aad1cccfb45c2174979c43f22e0b599b2fda3eaa0a2768d"
     },
     {
       "receipt": {
@@ -414,17 +420,17 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 6,
-        "eventHash": "1157ef3da4da154fa3cc362d58405ce0827c0386649390b913c1812c38c4c658",
-        "prev": "7d9fcd4cb484b30f19877dce26aef4e77c26b3d30a6b4c874780be6999c21a48",
+        "eventHash": "0242cc792e71b755b596cea23ac74c8e9419f2c9e34506b8647ea1a27b2f2b42",
+        "prev": "7c18c4323d6ca0ade5325b444d9d1345efad778ea7bed6910c65cd85f8340078",
         "mode": "full",
         "receivedAt": "2026-11-02T09:02:40.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "7b917f4b359936d763ae09a69cf4fec55425de58aceea5dcb5aac79998c6019f",
+        "prevReceipt": "5da985fe682e08df3aad1cccfb45c2174979c43f22e0b599b2fda3eaa0a2768d",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "ev3map-g23KelFx0RAjNaZhCb4kbm1ebhTawSoRLuk_V3BEvLHBFXZnEI1_y0IYZuLvbl8JzBwaSBRvnxN2cDg"
+        "sig": "ND3lPyVD5w1LI_nREdaoJ7jXq7N5kdd3-dkqse0wUGkguL-uURk1dvJQxF9riekRWOPw83UBO5ZPnV4pb4DfDA"
       },
-      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"1157ef3da4da154fa3cc362d58405ce0827c0386649390b913c1812c38c4c658\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"7d9fcd4cb484b30f19877dce26aef4e77c26b3d30a6b4c874780be6999c21a48\",\"prevReceipt\":\"7b917f4b359936d763ae09a69cf4fec55425de58aceea5dcb5aac79998c6019f\",\"receivedAt\":\"2026-11-02T09:02:40.400Z\",\"seq\":6,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
-      "receiptHash": "8c31a51a21007890f2b8881f4087b9fbc010f8152db53d10f3a244c7cfe9590a"
+      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"0242cc792e71b755b596cea23ac74c8e9419f2c9e34506b8647ea1a27b2f2b42\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"7c18c4323d6ca0ade5325b444d9d1345efad778ea7bed6910c65cd85f8340078\",\"prevReceipt\":\"5da985fe682e08df3aad1cccfb45c2174979c43f22e0b599b2fda3eaa0a2768d\",\"receivedAt\":\"2026-11-02T09:02:40.400Z\",\"seq\":6,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
+      "receiptHash": "8901a4d3a18e862136a3aeb9e8b347547f8770a786c916feb65b66db7d3e556a"
     },
     {
       "receipt": {
@@ -433,17 +439,17 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 7,
-        "eventHash": "18cb81faf79c69f9e03be820e55d8c8560bd8358670ac7207cdad0b8133e32a3",
-        "prev": "1157ef3da4da154fa3cc362d58405ce0827c0386649390b913c1812c38c4c658",
+        "eventHash": "ae99a03be93894fe53c54ccdb9dab5cf9593ec1a92aca3775288e404641777fc",
+        "prev": "0242cc792e71b755b596cea23ac74c8e9419f2c9e34506b8647ea1a27b2f2b42",
         "mode": "full",
         "receivedAt": "2026-11-02T09:03:20.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "8c31a51a21007890f2b8881f4087b9fbc010f8152db53d10f3a244c7cfe9590a",
+        "prevReceipt": "8901a4d3a18e862136a3aeb9e8b347547f8770a786c916feb65b66db7d3e556a",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "KTgQ_t_Uvng3kFAOlXteGtoICCcx0UxJTG7yPbYw-o7iV3dwsd0x5qpKtMyKTvGIbKtreq5A-d53ptW0jVgWCQ"
+        "sig": "pCQ5PgySvjlj1tjMgPC6FMCU8dxangzcFYefQk7YxI7Wq1CJDC9okVCk2WxLzNI4TRFgn0YQuWmiIHQ9Os1gBQ"
       },
-      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"18cb81faf79c69f9e03be820e55d8c8560bd8358670ac7207cdad0b8133e32a3\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"1157ef3da4da154fa3cc362d58405ce0827c0386649390b913c1812c38c4c658\",\"prevReceipt\":\"8c31a51a21007890f2b8881f4087b9fbc010f8152db53d10f3a244c7cfe9590a\",\"receivedAt\":\"2026-11-02T09:03:20.400Z\",\"seq\":7,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
-      "receiptHash": "12d4e91b10cb713229093e6fdbcb25df5a1cc3c2efbaaef2e2a07cc396ef5c9b"
+      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"ae99a03be93894fe53c54ccdb9dab5cf9593ec1a92aca3775288e404641777fc\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"0242cc792e71b755b596cea23ac74c8e9419f2c9e34506b8647ea1a27b2f2b42\",\"prevReceipt\":\"8901a4d3a18e862136a3aeb9e8b347547f8770a786c916feb65b66db7d3e556a\",\"receivedAt\":\"2026-11-02T09:03:20.400Z\",\"seq\":7,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
+      "receiptHash": "7174676bea1737613212a79b6abf3ba356960eb615d28112d234e435aed6356b"
     },
     {
       "receipt": {
@@ -452,17 +458,17 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 8,
-        "eventHash": "eee263446f159fe7e284e6bc06e07936f0b02534b6c83174e7cac911aca17c7d",
-        "prev": "18cb81faf79c69f9e03be820e55d8c8560bd8358670ac7207cdad0b8133e32a3",
+        "eventHash": "09eefe70a4f651b36297b351de58e82d18f0938b21a0248e333b1d4943d67209",
+        "prev": "ae99a03be93894fe53c54ccdb9dab5cf9593ec1a92aca3775288e404641777fc",
         "mode": "digest",
         "receivedAt": "2026-11-02T09:03:50.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "12d4e91b10cb713229093e6fdbcb25df5a1cc3c2efbaaef2e2a07cc396ef5c9b",
+        "prevReceipt": "7174676bea1737613212a79b6abf3ba356960eb615d28112d234e435aed6356b",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "WRUmmL-4v2HenQx3Ff-oDtAPnLbwiBdbcWQvPbwuj9J01RVcZqhh7k8J2fMJpzy8hljd3oGwHbz9ncW0iFnbCw"
+        "sig": "4E6zmkP96c3X6_qJ0TlaK3CdYQNQ7gveUJR9VDZQbMmXH2saT0lbKbuFcEZxzPNgWnUPw95JhqnOH9znLKeuBg"
       },
-      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"eee263446f159fe7e284e6bc06e07936f0b02534b6c83174e7cac911aca17c7d\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"digest\",\"prev\":\"18cb81faf79c69f9e03be820e55d8c8560bd8358670ac7207cdad0b8133e32a3\",\"prevReceipt\":\"12d4e91b10cb713229093e6fdbcb25df5a1cc3c2efbaaef2e2a07cc396ef5c9b\",\"receivedAt\":\"2026-11-02T09:03:50.400Z\",\"seq\":8,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
-      "receiptHash": "89de29b3aac3d177613758001e0708901f7e7ca2afe88c14b3df8b9a0b53fe45"
+      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"09eefe70a4f651b36297b351de58e82d18f0938b21a0248e333b1d4943d67209\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"digest\",\"prev\":\"ae99a03be93894fe53c54ccdb9dab5cf9593ec1a92aca3775288e404641777fc\",\"prevReceipt\":\"7174676bea1737613212a79b6abf3ba356960eb615d28112d234e435aed6356b\",\"receivedAt\":\"2026-11-02T09:03:50.400Z\",\"seq\":8,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
+      "receiptHash": "1c12f4d6e4e01f4929bf94e107920c554681f025af7285222febc545785d7eb4"
     },
     {
       "receipt": {
@@ -471,17 +477,17 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 9,
-        "eventHash": "393fbf4e5536e19d7faa67885049e84793193140be6c2a2af7eda19de3ee1c45",
-        "prev": "eee263446f159fe7e284e6bc06e07936f0b02534b6c83174e7cac911aca17c7d",
+        "eventHash": "ec45671a7758741e262eca2697ba114c1790ac339e59523b725fff27a4668c3d",
+        "prev": "09eefe70a4f651b36297b351de58e82d18f0938b21a0248e333b1d4943d67209",
         "mode": "full",
         "receivedAt": "2026-11-02T09:05:00.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "89de29b3aac3d177613758001e0708901f7e7ca2afe88c14b3df8b9a0b53fe45",
+        "prevReceipt": "1c12f4d6e4e01f4929bf94e107920c554681f025af7285222febc545785d7eb4",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "fX41P3uBrYqfzFQZkbTx32Ot34W0Swr2sGdZI37dX89M8nzmWa55OSs6cykvF0_yJl72kgMTTp1ZFe5bk835Cg"
+        "sig": "HYCoTHlWjfMf6_-1vkCfXp6YNh76fx9xcMw7wwgwaGLeZBD8_ZUhrN3xGTuxOeqdtlJT1J_OnrhwWA67pgqSDw"
       },
-      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"393fbf4e5536e19d7faa67885049e84793193140be6c2a2af7eda19de3ee1c45\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"eee263446f159fe7e284e6bc06e07936f0b02534b6c83174e7cac911aca17c7d\",\"prevReceipt\":\"89de29b3aac3d177613758001e0708901f7e7ca2afe88c14b3df8b9a0b53fe45\",\"receivedAt\":\"2026-11-02T09:05:00.400Z\",\"seq\":9,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
-      "receiptHash": "8d857dc331cc59e326d33460f30961fe2b79919c79370403919672078712edee"
+      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"ec45671a7758741e262eca2697ba114c1790ac339e59523b725fff27a4668c3d\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"09eefe70a4f651b36297b351de58e82d18f0938b21a0248e333b1d4943d67209\",\"prevReceipt\":\"1c12f4d6e4e01f4929bf94e107920c554681f025af7285222febc545785d7eb4\",\"receivedAt\":\"2026-11-02T09:05:00.400Z\",\"seq\":9,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
+      "receiptHash": "e8a3b7ad7f3a04f93da30eaac3ca1a1051623f6846b59d3322613c94f69bea96"
     },
     {
       "receipt": {
@@ -490,17 +496,17 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 10,
-        "eventHash": "5c8e92db536f3b206fc6f33a502bf9fac8ab4d72aa3f874b43c491709b4a9865",
-        "prev": "393fbf4e5536e19d7faa67885049e84793193140be6c2a2af7eda19de3ee1c45",
+        "eventHash": "4b98e268dfe54bd9cbc6995a0b481fcf69bb0e8e0c9061d1f7c27fb494731a90",
+        "prev": "ec45671a7758741e262eca2697ba114c1790ac339e59523b725fff27a4668c3d",
         "mode": "full",
         "receivedAt": "2026-11-02T09:05:30.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "8d857dc331cc59e326d33460f30961fe2b79919c79370403919672078712edee",
+        "prevReceipt": "e8a3b7ad7f3a04f93da30eaac3ca1a1051623f6846b59d3322613c94f69bea96",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "BVN8gWSV4XjDVqY_hDA1TE0FsqWHYjV0lc-jcsnj2LU3VHrUiW3hTM6lPfYpoKiYRDFL7wk1VbQvOoEHZwrSAA"
+        "sig": "BtbJuPjaRjIsQkwqoii3cIPurK5IHF-a6c8On_UWbSFd14WMx97tvsT3upv5pqgzkMk0LgGWQNv84cD4N3JDBA"
       },
-      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"5c8e92db536f3b206fc6f33a502bf9fac8ab4d72aa3f874b43c491709b4a9865\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"393fbf4e5536e19d7faa67885049e84793193140be6c2a2af7eda19de3ee1c45\",\"prevReceipt\":\"8d857dc331cc59e326d33460f30961fe2b79919c79370403919672078712edee\",\"receivedAt\":\"2026-11-02T09:05:30.400Z\",\"seq\":10,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
-      "receiptHash": "b061e519e8eef08144d52b5ce05251bfc9b4dd1b3be5005a721972c5c5cad54e"
+      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"4b98e268dfe54bd9cbc6995a0b481fcf69bb0e8e0c9061d1f7c27fb494731a90\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"ec45671a7758741e262eca2697ba114c1790ac339e59523b725fff27a4668c3d\",\"prevReceipt\":\"e8a3b7ad7f3a04f93da30eaac3ca1a1051623f6846b59d3322613c94f69bea96\",\"receivedAt\":\"2026-11-02T09:05:30.400Z\",\"seq\":10,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
+      "receiptHash": "6f4ea7c7c4f52190dc5b64891aced7b95a1276325a33b4b2e540eb4c85f40b47"
     },
     {
       "receipt": {
@@ -509,17 +515,17 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 11,
-        "eventHash": "053e91ccffc9b1f222c9cdf1afb83e9077efd8f810d13225be2b3c2888678b41",
-        "prev": "5c8e92db536f3b206fc6f33a502bf9fac8ab4d72aa3f874b43c491709b4a9865",
+        "eventHash": "da9cdacccfe656bfd685ff882c9b2d92ec54569a335c6b1825620eccef47d5fc",
+        "prev": "4b98e268dfe54bd9cbc6995a0b481fcf69bb0e8e0c9061d1f7c27fb494731a90",
         "mode": "full",
         "receivedAt": "2026-11-02T09:40:00.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "b061e519e8eef08144d52b5ce05251bfc9b4dd1b3be5005a721972c5c5cad54e",
+        "prevReceipt": "6f4ea7c7c4f52190dc5b64891aced7b95a1276325a33b4b2e540eb4c85f40b47",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "KNf29QUd1Fy749ypdNFihIxV-Hf5nCEqUgWXc3ul1yKBZDdzo6uRCLBsDDaxWpWB5_XN3-5BGNDJwcWsIkFtDg"
+        "sig": "Rs-L-lbfsGd-IEKJf0zbZemCKx05S9qinBsKIZ-Ox1v065x2umRoAzUH64ocRSnIx-zU4Qi7repdfALkXVCBCw"
       },
-      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"053e91ccffc9b1f222c9cdf1afb83e9077efd8f810d13225be2b3c2888678b41\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"5c8e92db536f3b206fc6f33a502bf9fac8ab4d72aa3f874b43c491709b4a9865\",\"prevReceipt\":\"b061e519e8eef08144d52b5ce05251bfc9b4dd1b3be5005a721972c5c5cad54e\",\"receivedAt\":\"2026-11-02T09:40:00.400Z\",\"seq\":11,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
-      "receiptHash": "0ee53bc807fb9f4a76b9c02657b66f1020d9f83384ec197571dc3dd22a21cc1e"
+      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"da9cdacccfe656bfd685ff882c9b2d92ec54569a335c6b1825620eccef47d5fc\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"4b98e268dfe54bd9cbc6995a0b481fcf69bb0e8e0c9061d1f7c27fb494731a90\",\"prevReceipt\":\"6f4ea7c7c4f52190dc5b64891aced7b95a1276325a33b4b2e540eb4c85f40b47\",\"receivedAt\":\"2026-11-02T09:40:00.400Z\",\"seq\":11,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
+      "receiptHash": "0a22bd77028e91ddf99e15815a65fa809d4ed40afb97eab4b96b288ca7e83ec7"
     },
     {
       "receipt": {
@@ -528,17 +534,17 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 12,
-        "eventHash": "dd303617fe262403eb15ad688a3648791c3016901c6723415ce9ef41923a9383",
-        "prev": "053e91ccffc9b1f222c9cdf1afb83e9077efd8f810d13225be2b3c2888678b41",
+        "eventHash": "2673c170ea70df6db48341a6d6e94522e2e7f3aecedde00a233dc258ea609c36",
+        "prev": "da9cdacccfe656bfd685ff882c9b2d92ec54569a335c6b1825620eccef47d5fc",
         "mode": "full",
         "receivedAt": "2026-11-02T09:40:01.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "0ee53bc807fb9f4a76b9c02657b66f1020d9f83384ec197571dc3dd22a21cc1e",
+        "prevReceipt": "0a22bd77028e91ddf99e15815a65fa809d4ed40afb97eab4b96b288ca7e83ec7",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "nIvLKqwjkdPGuAGpLJs2R4pbK3i9XyhJ7cEXdnxcW1n8H1WEkMxya6p22sH9j7TQzEr3fa5S7KVze_mXxSkGCA"
+        "sig": "jy4i9hqefpMXcuPWAdn97cGfaMs0AKKERvcmGUAavecYBelTxw4rDQ2Pg79E3YGuA8KfCTaQX-HuOF-VTGT8BA"
       },
-      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"dd303617fe262403eb15ad688a3648791c3016901c6723415ce9ef41923a9383\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"053e91ccffc9b1f222c9cdf1afb83e9077efd8f810d13225be2b3c2888678b41\",\"prevReceipt\":\"0ee53bc807fb9f4a76b9c02657b66f1020d9f83384ec197571dc3dd22a21cc1e\",\"receivedAt\":\"2026-11-02T09:40:01.400Z\",\"seq\":12,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
-      "receiptHash": "b3140e6798a245e5e498640af0c22f1551c97aadd6e8446d4512c41d067db1ba"
+      "signingInput": "{\"clockOffsetMs\":0,\"eventHash\":\"2673c170ea70df6db48341a6d6e94522e2e7f3aecedde00a233dc258ea609c36\",\"interviewId\":\"iv_7Hq2KxP9\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.receipt\",\"mode\":\"full\",\"prev\":\"da9cdacccfe656bfd685ff882c9b2d92ec54569a335c6b1825620eccef47d5fc\",\"prevReceipt\":\"0a22bd77028e91ddf99e15815a65fa809d4ed40afb97eab4b96b288ca7e83ec7\",\"receivedAt\":\"2026-11-02T09:40:01.400Z\",\"seq\":12,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"v\":1}",
+      "receiptHash": "d818d66be9855964f630a766369e16f7a2d228157c73b838fa9eb76e9f4e0484"
     }
   ],
   "certificate": {
@@ -551,15 +557,15 @@
       "environment": "candidate-machine",
       "status": "complete",
       "broken": null,
-      "consentHash": "9f01b4c9bba2cdd8fd0ca83e95e70460e9e57893bd2b1af7593b06b965183468",
+      "consentHash": "d9dabd0ed07f118a61b6eeb276304237b7e60680e60c685c3a9fa6c2c176a924",
       "consentedAt": "2026-11-02T09:00:19.500Z",
       "liveAt": "2026-11-02T09:00:19.500Z",
       "endedAt": "2026-11-02T09:40:00.000Z",
       "endReason": "interviewer_ended",
       "eventCount": 13,
       "headSeq": 12,
-      "headHash": "dd303617fe262403eb15ad688a3648791c3016901c6723415ce9ef41923a9383",
-      "receiptHead": "b3140e6798a245e5e498640af0c22f1551c97aadd6e8446d4512c41d067db1ba",
+      "headHash": "2673c170ea70df6db48341a6d6e94522e2e7f3aecedde00a233dc258ea609c36",
+      "receiptHead": "d818d66be9855964f630a766369e16f7a2d228157c73b838fa9eb76e9f4e0484",
       "digestOnly": [],
       "pauses": [
         {
@@ -594,9 +600,9 @@
       ],
       "issuedAt": "2026-11-02T09:40:02.000Z",
       "keyId": "b7c4de6bb5f2e7e1",
-      "sig": "x81E6V_J017yUmrhqIDuv-MWJknPfoKsA2OLrt2-JHKrFMo-Q7jJ_9-oHoYXMKWGv-ESMjgBoHCSUemXA1n5CA"
+      "sig": "aRqNBYfa0r8BjkM_jKmF4kAF0atmHMdqO37XxMmWfo6D4W-MLBP74gwpQst3ikYoMRjEzCKPFNvEL7j7BxoxAA"
     },
-    "signingInput": "{\"broken\":null,\"consentHash\":\"9f01b4c9bba2cdd8fd0ca83e95e70460e9e57893bd2b1af7593b06b965183468\",\"consentedAt\":\"2026-11-02T09:00:19.500Z\",\"digestOnly\":[],\"disconnects\":[],\"endReason\":\"interviewer_ended\",\"endedAt\":\"2026-11-02T09:40:00.000Z\",\"environment\":\"candidate-machine\",\"eventCount\":13,\"headHash\":\"dd303617fe262403eb15ad688a3648791c3016901c6723415ce9ef41923a9383\",\"headSeq\":12,\"interviewId\":\"iv_7Hq2KxP9\",\"issuedAt\":\"2026-11-02T09:40:02.000Z\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.certificate\",\"liveAt\":\"2026-11-02T09:00:19.500Z\",\"participants\":[{\"displayName\":\"Sam Rivera\",\"id\":\"p_cand\",\"joinedAt\":\"2026-11-02T08:59:50.000Z\",\"leftAt\":null,\"role\":\"candidate\"},{\"displayName\":\"Dana Okafor\",\"id\":\"p_int1\",\"joinedAt\":\"2026-11-02T08:59:50.000Z\",\"leftAt\":null,\"role\":\"interviewer\"},{\"displayName\":\"Lee Chen\",\"id\":\"p_obs1\",\"joinedAt\":\"2026-11-02T08:59:50.000Z\",\"leftAt\":null,\"role\":\"observer\"}],\"pauses\":[{\"endedAt\":\"2026-11-02T09:04:59.500Z\",\"eventsWhilePaused\":1,\"startedAt\":\"2026-11-02T09:03:20.500Z\"}],\"receiptHead\":\"b3140e6798a245e5e498640af0c22f1551c97aadd6e8446d4512c41d067db1ba\",\"service\":\"Fledge Rooms (test)\",\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"status\":\"complete\",\"v\":1}"
+    "signingInput": "{\"broken\":null,\"consentHash\":\"d9dabd0ed07f118a61b6eeb276304237b7e60680e60c685c3a9fa6c2c176a924\",\"consentedAt\":\"2026-11-02T09:00:19.500Z\",\"digestOnly\":[],\"disconnects\":[],\"endReason\":\"interviewer_ended\",\"endedAt\":\"2026-11-02T09:40:00.000Z\",\"environment\":\"candidate-machine\",\"eventCount\":13,\"headHash\":\"2673c170ea70df6db48341a6d6e94522e2e7f3aecedde00a233dc258ea609c36\",\"headSeq\":12,\"interviewId\":\"iv_7Hq2KxP9\",\"issuedAt\":\"2026-11-02T09:40:02.000Z\",\"keyId\":\"b7c4de6bb5f2e7e1\",\"kind\":\"fledge.witness.certificate\",\"liveAt\":\"2026-11-02T09:00:19.500Z\",\"participants\":[{\"displayName\":\"Sam Rivera\",\"id\":\"p_cand\",\"joinedAt\":\"2026-11-02T08:59:50.000Z\",\"leftAt\":null,\"role\":\"candidate\"},{\"displayName\":\"Dana Okafor\",\"id\":\"p_int1\",\"joinedAt\":\"2026-11-02T08:59:50.000Z\",\"leftAt\":null,\"role\":\"interviewer\"},{\"displayName\":\"Lee Chen\",\"id\":\"p_obs1\",\"joinedAt\":\"2026-11-02T08:59:50.000Z\",\"leftAt\":null,\"role\":\"observer\"}],\"pauses\":[{\"endedAt\":\"2026-11-02T09:04:59.500Z\",\"eventsWhilePaused\":1,\"startedAt\":\"2026-11-02T09:03:20.500Z\"}],\"receiptHead\":\"d818d66be9855964f630a766369e16f7a2d228157c73b838fa9eb76e9f4e0484\",\"service\":\"Fledge Rooms (test)\",\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"status\":\"complete\",\"v\":1}"
   },
   "bundleWitness": {
     "format": "fledge.witness",
@@ -623,14 +629,14 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 1,
-        "eventHash": "68d468bc73ffad13ae4532da66f4bf8768e7e9a85196899cd834922ddc383d5b",
+        "eventHash": "1be22da80717b06e964f414dcec70fe0910fceb320dd485be0f9dff7f76be037",
         "prev": "6d025bafa44bee5745165bdd3c014b2105c2108b058af30cbc98f22f55ca1542",
         "mode": "full",
         "receivedAt": "2026-11-02T09:00:20.400Z",
         "clockOffsetMs": 0,
         "prevReceipt": "42af67b7473abc6d46138a19ad1c26284857f5323feb5364ac49c0acdfa6e621",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "6DeCdlQFNJo2ymUfQMsMrHo-msjjBi66S8SAW7x184exFneepeqqh-xb0K8r8cr5RGQ6yvIfJ0j-wolGOy49CA"
+        "sig": "lBX73vmYyBA4ono2KhJCzYe9akdMZ6X0KtTXlKRA8vp2ya9vyeKOMkwyfN0PPKzcGX6QcfSCP_s0qc8C3vCODg"
       },
       {
         "v": 1,
@@ -638,14 +644,14 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 2,
-        "eventHash": "bbf5efb528c6f7eb5593198739795858827acca8ac7c0cbac96225acc2dc24a7",
-        "prev": "68d468bc73ffad13ae4532da66f4bf8768e7e9a85196899cd834922ddc383d5b",
+        "eventHash": "ad814bc7e4ae5ce93a9c7ad9922d20617f1fd954371a417147946a1c1c8319fd",
+        "prev": "1be22da80717b06e964f414dcec70fe0910fceb320dd485be0f9dff7f76be037",
         "mode": "full",
         "receivedAt": "2026-11-02T09:00:45.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "60707b8cb4bf24cf46fc50037acb6f2b8fe1e9842e904385393bcf3e674b3c56",
+        "prevReceipt": "0776998587b6e92f1d8cb18b0cbfcdf6ddafa8ef2eff227a1debced4ac995f01",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "EZvc5oCVIlUVIhiTNCnxZlqobsGIelbaJTCqch1wYD2iYDakc4nacY4CUvMLcik5eW5NVTfLFjpEQ0vRS7tOCw"
+        "sig": "YTuuSBl5BhiaUobGBluUNMbeNpp1uJnwfgZCCAf1dx1PuEx4yAJbot7ERiNDxqFKiibEZUToSCg9jbxsCkebDw"
       },
       {
         "v": 1,
@@ -653,14 +659,14 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 3,
-        "eventHash": "987dea70a5a3b81199a35fe7360d665d17a64b5ed4d7f15d6ec43df47739405b",
-        "prev": "bbf5efb528c6f7eb5593198739795858827acca8ac7c0cbac96225acc2dc24a7",
+        "eventHash": "94aa8424b65051843922bb024a1dda98fcef63118c284aa95523ff04cbd83ced",
+        "prev": "ad814bc7e4ae5ce93a9c7ad9922d20617f1fd954371a417147946a1c1c8319fd",
         "mode": "full",
         "receivedAt": "2026-11-02T09:00:50.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "0f4cf0752e270f2a0600525418b6f6e452df6d64b69ffbc937bbbc3b28c39d88",
+        "prevReceipt": "019dcc1d759f7775d774b11d237a77d0dfb405ec3836918421e0cfc0e9d824eb",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "DpKQhF9aTOb74mWa-FE_hVwgrrgM1H4EsMTzlLKfxbM92qnXBPs14lm-ppA4ODX3sJJ4p7_g7HZ9_0QjHvISCw"
+        "sig": "aXqEczMLLokgtuIlW4lynFKxVPDmFRCpfCYVsQaPiqsCQp7aZ9BCUSH7Zl_bd97oEQhviiaMRMZvcM7zbJinCQ"
       },
       {
         "v": 1,
@@ -668,14 +674,14 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 4,
-        "eventHash": "f8d8cdc093184b13515e5edc6485ae7675a0edada7fc50aacd54b6f4e40f5f91",
-        "prev": "987dea70a5a3b81199a35fe7360d665d17a64b5ed4d7f15d6ec43df47739405b",
+        "eventHash": "6627218aff662dabfdf4344783b72e0abbe40d59a66e464d256cdccb07201882",
+        "prev": "94aa8424b65051843922bb024a1dda98fcef63118c284aa95523ff04cbd83ced",
         "mode": "full",
         "receivedAt": "2026-11-02T09:01:15.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "718887c367d0610df41d296349229bbf2786b4639bfde0cbf163bba979662f0f",
+        "prevReceipt": "4b0370acc18e56c06ee16bc7ba9bf167089781196391b0ee8039560fceb6971f",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "ClJdKxnJW1LOzOkEzwFsXkvGF33qJ67Gv6I89NTCidG1i7oH2D73YWHY9LvPIIjJyPHElREpPI601y2Dc-ayDQ"
+        "sig": "FoXjiHpTbf626sAXba1d92665aj-FRd0AIC24ZR6vMyXJWt45ugj_74S2REI_jHNCWCZnrOtXPEqgR4x_eAlAw"
       },
       {
         "v": 1,
@@ -683,14 +689,14 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 5,
-        "eventHash": "7d9fcd4cb484b30f19877dce26aef4e77c26b3d30a6b4c874780be6999c21a48",
-        "prev": "f8d8cdc093184b13515e5edc6485ae7675a0edada7fc50aacd54b6f4e40f5f91",
+        "eventHash": "7c18c4323d6ca0ade5325b444d9d1345efad778ea7bed6910c65cd85f8340078",
+        "prev": "6627218aff662dabfdf4344783b72e0abbe40d59a66e464d256cdccb07201882",
         "mode": "full",
         "receivedAt": "2026-11-02T09:02:10.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "b5d652abfe3d1f2c8511b1527af767e33c02609693a50dced44fdf87ec9c5724",
+        "prevReceipt": "75345702dff5977322dee51246216adc157685920accb1d587b7d47a5e19b45f",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "QkC6RCsXvlgmqcoToaJlm7qIHlsX-gvRJ1SjG5o73irFpmLxd_03aE-s80nORfJwYd5C5RxVUIts-D7cA_i4Dg"
+        "sig": "oka8UG_Sua6JgKVKLwQN12rJndgPwDVHsfh68ByPGFB74g4epWxm0zY0Q_6O5DR1qSyR3XhtJawTvfABAzOIDg"
       },
       {
         "v": 1,
@@ -698,14 +704,14 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 6,
-        "eventHash": "1157ef3da4da154fa3cc362d58405ce0827c0386649390b913c1812c38c4c658",
-        "prev": "7d9fcd4cb484b30f19877dce26aef4e77c26b3d30a6b4c874780be6999c21a48",
+        "eventHash": "0242cc792e71b755b596cea23ac74c8e9419f2c9e34506b8647ea1a27b2f2b42",
+        "prev": "7c18c4323d6ca0ade5325b444d9d1345efad778ea7bed6910c65cd85f8340078",
         "mode": "full",
         "receivedAt": "2026-11-02T09:02:40.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "7b917f4b359936d763ae09a69cf4fec55425de58aceea5dcb5aac79998c6019f",
+        "prevReceipt": "5da985fe682e08df3aad1cccfb45c2174979c43f22e0b599b2fda3eaa0a2768d",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "ev3map-g23KelFx0RAjNaZhCb4kbm1ebhTawSoRLuk_V3BEvLHBFXZnEI1_y0IYZuLvbl8JzBwaSBRvnxN2cDg"
+        "sig": "ND3lPyVD5w1LI_nREdaoJ7jXq7N5kdd3-dkqse0wUGkguL-uURk1dvJQxF9riekRWOPw83UBO5ZPnV4pb4DfDA"
       },
       {
         "v": 1,
@@ -713,14 +719,14 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 7,
-        "eventHash": "18cb81faf79c69f9e03be820e55d8c8560bd8358670ac7207cdad0b8133e32a3",
-        "prev": "1157ef3da4da154fa3cc362d58405ce0827c0386649390b913c1812c38c4c658",
+        "eventHash": "ae99a03be93894fe53c54ccdb9dab5cf9593ec1a92aca3775288e404641777fc",
+        "prev": "0242cc792e71b755b596cea23ac74c8e9419f2c9e34506b8647ea1a27b2f2b42",
         "mode": "full",
         "receivedAt": "2026-11-02T09:03:20.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "8c31a51a21007890f2b8881f4087b9fbc010f8152db53d10f3a244c7cfe9590a",
+        "prevReceipt": "8901a4d3a18e862136a3aeb9e8b347547f8770a786c916feb65b66db7d3e556a",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "KTgQ_t_Uvng3kFAOlXteGtoICCcx0UxJTG7yPbYw-o7iV3dwsd0x5qpKtMyKTvGIbKtreq5A-d53ptW0jVgWCQ"
+        "sig": "pCQ5PgySvjlj1tjMgPC6FMCU8dxangzcFYefQk7YxI7Wq1CJDC9okVCk2WxLzNI4TRFgn0YQuWmiIHQ9Os1gBQ"
       },
       {
         "v": 1,
@@ -728,14 +734,14 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 8,
-        "eventHash": "eee263446f159fe7e284e6bc06e07936f0b02534b6c83174e7cac911aca17c7d",
-        "prev": "18cb81faf79c69f9e03be820e55d8c8560bd8358670ac7207cdad0b8133e32a3",
+        "eventHash": "09eefe70a4f651b36297b351de58e82d18f0938b21a0248e333b1d4943d67209",
+        "prev": "ae99a03be93894fe53c54ccdb9dab5cf9593ec1a92aca3775288e404641777fc",
         "mode": "digest",
         "receivedAt": "2026-11-02T09:03:50.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "12d4e91b10cb713229093e6fdbcb25df5a1cc3c2efbaaef2e2a07cc396ef5c9b",
+        "prevReceipt": "7174676bea1737613212a79b6abf3ba356960eb615d28112d234e435aed6356b",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "WRUmmL-4v2HenQx3Ff-oDtAPnLbwiBdbcWQvPbwuj9J01RVcZqhh7k8J2fMJpzy8hljd3oGwHbz9ncW0iFnbCw"
+        "sig": "4E6zmkP96c3X6_qJ0TlaK3CdYQNQ7gveUJR9VDZQbMmXH2saT0lbKbuFcEZxzPNgWnUPw95JhqnOH9znLKeuBg"
       },
       {
         "v": 1,
@@ -743,14 +749,14 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 9,
-        "eventHash": "393fbf4e5536e19d7faa67885049e84793193140be6c2a2af7eda19de3ee1c45",
-        "prev": "eee263446f159fe7e284e6bc06e07936f0b02534b6c83174e7cac911aca17c7d",
+        "eventHash": "ec45671a7758741e262eca2697ba114c1790ac339e59523b725fff27a4668c3d",
+        "prev": "09eefe70a4f651b36297b351de58e82d18f0938b21a0248e333b1d4943d67209",
         "mode": "full",
         "receivedAt": "2026-11-02T09:05:00.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "89de29b3aac3d177613758001e0708901f7e7ca2afe88c14b3df8b9a0b53fe45",
+        "prevReceipt": "1c12f4d6e4e01f4929bf94e107920c554681f025af7285222febc545785d7eb4",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "fX41P3uBrYqfzFQZkbTx32Ot34W0Swr2sGdZI37dX89M8nzmWa55OSs6cykvF0_yJl72kgMTTp1ZFe5bk835Cg"
+        "sig": "HYCoTHlWjfMf6_-1vkCfXp6YNh76fx9xcMw7wwgwaGLeZBD8_ZUhrN3xGTuxOeqdtlJT1J_OnrhwWA67pgqSDw"
       },
       {
         "v": 1,
@@ -758,14 +764,14 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 10,
-        "eventHash": "5c8e92db536f3b206fc6f33a502bf9fac8ab4d72aa3f874b43c491709b4a9865",
-        "prev": "393fbf4e5536e19d7faa67885049e84793193140be6c2a2af7eda19de3ee1c45",
+        "eventHash": "4b98e268dfe54bd9cbc6995a0b481fcf69bb0e8e0c9061d1f7c27fb494731a90",
+        "prev": "ec45671a7758741e262eca2697ba114c1790ac339e59523b725fff27a4668c3d",
         "mode": "full",
         "receivedAt": "2026-11-02T09:05:30.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "8d857dc331cc59e326d33460f30961fe2b79919c79370403919672078712edee",
+        "prevReceipt": "e8a3b7ad7f3a04f93da30eaac3ca1a1051623f6846b59d3322613c94f69bea96",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "BVN8gWSV4XjDVqY_hDA1TE0FsqWHYjV0lc-jcsnj2LU3VHrUiW3hTM6lPfYpoKiYRDFL7wk1VbQvOoEHZwrSAA"
+        "sig": "BtbJuPjaRjIsQkwqoii3cIPurK5IHF-a6c8On_UWbSFd14WMx97tvsT3upv5pqgzkMk0LgGWQNv84cD4N3JDBA"
       },
       {
         "v": 1,
@@ -773,14 +779,14 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 11,
-        "eventHash": "053e91ccffc9b1f222c9cdf1afb83e9077efd8f810d13225be2b3c2888678b41",
-        "prev": "5c8e92db536f3b206fc6f33a502bf9fac8ab4d72aa3f874b43c491709b4a9865",
+        "eventHash": "da9cdacccfe656bfd685ff882c9b2d92ec54569a335c6b1825620eccef47d5fc",
+        "prev": "4b98e268dfe54bd9cbc6995a0b481fcf69bb0e8e0c9061d1f7c27fb494731a90",
         "mode": "full",
         "receivedAt": "2026-11-02T09:40:00.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "b061e519e8eef08144d52b5ce05251bfc9b4dd1b3be5005a721972c5c5cad54e",
+        "prevReceipt": "6f4ea7c7c4f52190dc5b64891aced7b95a1276325a33b4b2e540eb4c85f40b47",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "KNf29QUd1Fy749ypdNFihIxV-Hf5nCEqUgWXc3ul1yKBZDdzo6uRCLBsDDaxWpWB5_XN3-5BGNDJwcWsIkFtDg"
+        "sig": "Rs-L-lbfsGd-IEKJf0zbZemCKx05S9qinBsKIZ-Ox1v065x2umRoAzUH64ocRSnIx-zU4Qi7repdfALkXVCBCw"
       },
       {
         "v": 1,
@@ -788,14 +794,14 @@
         "interviewId": "iv_7Hq2KxP9",
         "session": "0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10",
         "seq": 12,
-        "eventHash": "dd303617fe262403eb15ad688a3648791c3016901c6723415ce9ef41923a9383",
-        "prev": "053e91ccffc9b1f222c9cdf1afb83e9077efd8f810d13225be2b3c2888678b41",
+        "eventHash": "2673c170ea70df6db48341a6d6e94522e2e7f3aecedde00a233dc258ea609c36",
+        "prev": "da9cdacccfe656bfd685ff882c9b2d92ec54569a335c6b1825620eccef47d5fc",
         "mode": "full",
         "receivedAt": "2026-11-02T09:40:01.400Z",
         "clockOffsetMs": 0,
-        "prevReceipt": "0ee53bc807fb9f4a76b9c02657b66f1020d9f83384ec197571dc3dd22a21cc1e",
+        "prevReceipt": "0a22bd77028e91ddf99e15815a65fa809d4ed40afb97eab4b96b288ca7e83ec7",
         "keyId": "b7c4de6bb5f2e7e1",
-        "sig": "nIvLKqwjkdPGuAGpLJs2R4pbK3i9XyhJ7cEXdnxcW1n8H1WEkMxya6p22sH9j7TQzEr3fa5S7KVze_mXxSkGCA"
+        "sig": "jy4i9hqefpMXcuPWAdn97cGfaMs0AKKERvcmGUAavecYBelTxw4rDQ2Pg79E3YGuA8KfCTaQX-HuOF-VTGT8BA"
       }
     ],
     "certificate": {
@@ -807,15 +813,15 @@
       "environment": "candidate-machine",
       "status": "complete",
       "broken": null,
-      "consentHash": "9f01b4c9bba2cdd8fd0ca83e95e70460e9e57893bd2b1af7593b06b965183468",
+      "consentHash": "d9dabd0ed07f118a61b6eeb276304237b7e60680e60c685c3a9fa6c2c176a924",
       "consentedAt": "2026-11-02T09:00:19.500Z",
       "liveAt": "2026-11-02T09:00:19.500Z",
       "endedAt": "2026-11-02T09:40:00.000Z",
       "endReason": "interviewer_ended",
       "eventCount": 13,
       "headSeq": 12,
-      "headHash": "dd303617fe262403eb15ad688a3648791c3016901c6723415ce9ef41923a9383",
-      "receiptHead": "b3140e6798a245e5e498640af0c22f1551c97aadd6e8446d4512c41d067db1ba",
+      "headHash": "2673c170ea70df6db48341a6d6e94522e2e7f3aecedde00a233dc258ea609c36",
+      "receiptHead": "d818d66be9855964f630a766369e16f7a2d228157c73b838fa9eb76e9f4e0484",
       "digestOnly": [],
       "pauses": [
         {
@@ -850,7 +856,7 @@
       ],
       "issuedAt": "2026-11-02T09:40:02.000Z",
       "keyId": "b7c4de6bb5f2e7e1",
-      "sig": "x81E6V_J017yUmrhqIDuv-MWJknPfoKsA2OLrt2-JHKrFMo-Q7jJ_9-oHoYXMKWGv-ESMjgBoHCSUemXA1n5CA"
+      "sig": "aRqNBYfa0r8BjkM_jKmF4kAF0atmHMdqO37XxMmWfo6D4W-MLBP74gwpQst3ikYoMRjEzCKPFNvEL7j7BxoxAA"
     }
   }
 }

@@ -1,12 +1,14 @@
 // Points where the spec, the TypeScript reference and the Python service were brought into line.
 import { describe, expect, it } from "vitest";
 
-import { hashConsent } from "./consent.ts";
+import { ConsentDescriptor, hashConsent, RecordedConsentDescriptor } from "./consent.ts";
+import { WitnessLedger } from "./ledger.ts";
+import { verifyWitness } from "./witness.ts";
 import { Hello, JoinResponse, ROOM_ERROR_CODES } from "./messages.ts";
 import { descriptorOriginMatches, isAllowedRoomSocketUrl, parseServiceOrigin } from "./origin.ts";
 import { checkDescriptorSanitizing } from "./sanitizing.ts";
 import { assessTrust } from "./trust.ts";
-import { buildTestVectors, consentDescriptor, testKeys } from "./vectors.ts";
+import { buildTestVectors, chain, consentDescriptor, INTERVIEW_ID, SERVICE_NAME, SESSION_ID, testKeys } from "./vectors.ts";
 
 const joinResponse = (wsUrl: string, token = "t".repeat(43)) => ({
   interviewId: "iv_1",
@@ -120,5 +122,71 @@ describe("trust with a service this copy of Fledge does not know", () => {
     altered[4].data.additions = 7;
     const tampered = await assessTrust({ events: altered, witness, trustedKeys: [], unpinnedServices: [{ origin: "https://x.test", keys: [key.record] }] });
     expect(tampered.level).toBe("self-recorded");
+  });
+});
+
+describe("company verification in the consent descriptor", () => {
+  const at = "2026-11-02T08:00:00.000Z";
+  const company = (verification: unknown) => ({ name: "Acme Robotics Ltd", verification });
+
+  it("accepts unverified, dns with a domain, and manual with or without one", async () => {
+    const { witness } = await testKeys();
+    for (const verification of [
+      { status: "unverified" },
+      { status: "verified", method: "dns", domain: "acme-robotics.example", verifiedAt: at },
+      { status: "verified", method: "dns", domain: "xn--bcher-kva.example", verifiedAt: at },
+      { status: "verified", method: "manual", domain: "acme-robotics.example", verifiedAt: at },
+      { status: "verified", method: "manual", domain: null, verifiedAt: at },
+    ]) {
+      const parsed = ConsentDescriptor.safeParse(consentDescriptor(witness.keyId, { company: company(verification) as never }));
+      expect(parsed.success, JSON.stringify(verification)).toBe(true);
+    }
+  });
+
+  it("refuses every other shape", async () => {
+    const { witness } = await testKeys();
+    const bad: Array<[string, unknown]> = [
+      ["no verification", undefined],
+      ["verified without a method", { status: "verified", domain: "acme.example", verifiedAt: at }],
+      ["dns with a null domain", { status: "verified", method: "dns", domain: null, verifiedAt: at }],
+      ["an upper-case domain", { status: "verified", method: "dns", domain: "Acme.example", verifiedAt: at }],
+      ["a domain over 253 characters", { status: "verified", method: "dns", domain: `${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(61)}.example`, verifiedAt: at }],
+      ["a label over 63 characters", { status: "verified", method: "dns", domain: `${"a".repeat(64)}.example`, verifiedAt: at }],
+      ["a single-label name", { status: "verified", method: "dns", domain: "localhost", verifiedAt: at }],
+      ["an IP address", { status: "verified", method: "dns", domain: "192.168.1.10", verifiedAt: at }],
+      ["a trailing dot", { status: "verified", method: "dns", domain: "acme.example.", verifiedAt: at }],
+      ["a non-ASCII domain", { status: "verified", method: "dns", domain: "bücher.example", verifiedAt: at }],
+      ["an unknown status", { status: "pending" }],
+      ["an unknown method", { status: "verified", method: "email", domain: "acme.example", verifiedAt: at }],
+      ["a loose time", { status: "verified", method: "dns", domain: "acme.example", verifiedAt: "2026-11-02T08:00:00Z" }],
+      ["an extra key in verification", { status: "unverified", note: "x" }],
+      ["an extra key when verified", { status: "verified", method: "manual", domain: null, verifiedAt: at, by: "ops" }],
+    ];
+    for (const [name, verification] of bad) {
+      const descriptor = consentDescriptor(witness.keyId, { company: company(verification) as never });
+      expect(ConsentDescriptor.safeParse(descriptor).success, name).toBe(false);
+    }
+    const extraInCompany = consentDescriptor(witness.keyId, { company: { ...company({ status: "unverified" }), legalName: "Acme" } as never });
+    expect(ConsentDescriptor.safeParse(extraInCompany).success).toBe(false);
+  });
+
+  it("still verifies an old log whose room.joined has no verification, and never reads it as unverified", async () => {
+    const { witness: key } = await testKeys();
+    const old = consentDescriptor(key.keyId, { company: { name: "Acme Robotics Ltd" } as never });
+    expect(ConsentDescriptor.safeParse(old).success).toBe(false);
+    const parsed = RecordedConsentDescriptor.parse(old);
+    expect(parsed.company.verification).toBeUndefined();
+    const hash = await hashConsent(parsed);
+    const events = await chain([
+      [0, "session.start", "system", null, { title: "Old", workspaceRoot: "<workspace>", provider: null, model: null, task: null, headSha: null }],
+      [1, "room.joined", "room", null, { interviewId: INTERVIEW_ID, service: SERVICE_NAME, participantId: "p_cand", consentHash: hash, consent: old as never }],
+      [2, "session.end", "system", null, { reason: "room_ended" }],
+    ]);
+    const ledger = new WitnessLedger({ interviewId: INTERVIEW_ID, session: SESSION_ID, service: SERVICE_NAME, signer: { keyId: key.keyId, seed: key.seed } });
+    ledger.recordConsent(hash, "2026-11-02T09:00:00.500Z");
+    for (const event of events) await ledger.acceptEvent(event, event.ts, 0);
+    const certificate = await ledger.certify({ endedAt: "2026-11-02T09:00:03.000Z", endReason: "interviewer_ended", issuedAt: "2026-11-02T09:00:04.000Z" });
+    const result = await verifyWitness(events, { format: "fledge.witness", v: 1, receipts: ledger.receipts(), certificate }, [key.record]);
+    expect(result.ok, JSON.stringify(result.failure)).toBe(true);
   });
 });

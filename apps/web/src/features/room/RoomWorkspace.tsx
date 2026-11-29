@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { RoomView } from "@fledge/core";
+import type { ConsentDescriptor, RoomView } from "@fledge/core";
 import { Copy } from "lucide-react";
 
 import { errorMessage } from "../../api/errors.ts";
@@ -9,6 +9,7 @@ import { useNow } from "../../hooks/useNow.ts";
 import { cx } from "../../lib/cx.ts";
 import { formatTimeOfDay } from "../../lib/feed.ts";
 import { plural } from "../../lib/format.ts";
+import { companyStatement, consentVerification } from "../../lib/company.ts";
 import { connectionText, fileViewStatus, fileViewText, fitCount, personLabel, ROLE_LABELS, timerText, type RoomNotice } from "../../lib/room.ts";
 import { RoomProblems } from "./RoomProblems.tsx";
 
@@ -228,6 +229,16 @@ function SnippetBlock({ snippet }: { snippet: RoomView["snippets"][number] }) {
   );
 }
 
+/** Who is asking, as the consent sheet said it: what the service states about the company. */
+function WhoAsked({ descriptor, pinned }: { descriptor: ConsentDescriptor; pinned: boolean }) {
+  const shown = consentVerification(companyStatement(descriptor.company), { company: descriptor.company.name, service: descriptor.service.name, known: pinned });
+  return (
+    <p className="mt-1 mb-0 text-fg-2 [overflow-wrap:anywhere]">
+      <span className="font-medium text-fg">{shown.label}.</span> {shown.lines[0]}
+    </p>
+  );
+}
+
 /** The Interview tab: everything the room sent, kept for the whole interview. */
 export function RoomPanel({ view, onPause, onResume, busy, error }: { view: RoomView; onPause: () => void; onResume: () => void; busy: boolean; error: unknown }) {
   const now = useNow(1000);
@@ -244,6 +255,7 @@ export function RoomPanel({ view, onPause, onResume, busy, error }: { view: Room
   return (
     <article className="mx-auto max-w-[760px] px-8 pt-8 pb-12">
       <h1 className="m-0 text-[20px] leading-7 font-semibold [overflow-wrap:anywhere]">Interview with {company}</h1>
+      {view.consent?.descriptor != null && <WhoAsked descriptor={view.consent.descriptor} pinned={view.service?.keysPinned === true} />}
       <p className="mt-1 mb-0 font-mono text-[12px] text-fg-3 [overflow-wrap:anywhere]">
         {view.service?.name ?? "rooms service"} · {view.service?.origin} · you are {view.displayName}
       </p>

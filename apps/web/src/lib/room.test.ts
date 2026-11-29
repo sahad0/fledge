@@ -76,7 +76,7 @@ describe("a consent request that changes while it is on screen", () => {
     const before = descriptor();
     const joined = descriptor({ participants: [SAM, DANA, LEE], issuedAt: "2026-11-29T10:01:00.000Z" });
     const change = descriptorChange(before, joined);
-    expect(change).toEqual({ joined: [LEE], left: [], other: [] });
+    expect(change).toEqual({ joined: [LEE], left: [], other: [], verification: null });
     expect(describeChange(change)).toBe("Lee Park (observer) joined.");
 
     const worse = descriptor({ participants: [SAM], shared: { events: true, workspaceFiles: false }, retentionDays: 365 });
@@ -85,6 +85,14 @@ describe("a consent request that changes while it is on screen", () => {
     expect(describeChange(other)).toBe("Dana Okafor (interviewer) left. Changed: whether interviewers may open files, how long the company keeps the data.");
     expect(describeChange(descriptorChange(before, descriptor({ issuedAt: "2026-11-29T11:00:00.000Z" })))).toBe("The request was issued again.");
     expect(descriptorChange(before, descriptor({ participants: [SAM, { ...DANA, role: "observer" }] })).other).toEqual(["someone's name or role"]);
+
+    // The service's statement about the company changing is called out like a roster change.
+    const unverified = descriptor({ company: { name: "Acme Robotics Ltd", verification: { status: "unverified" } } });
+    const lost = descriptorChange(before, unverified);
+    expect(lost.other).toEqual([]);
+    expect(describeChange(lost)).toBe("The company's verification changed: it was domain acme-robotics.com checked; now it is not verified.");
+    const renamed = descriptorChange(before, descriptor({ company: { ...before.company, name: "Acme Robotic Ltd" } }));
+    expect(describeChange(renamed)).toBe("Changed: the company's name.");
   });
 
   it("remembers the descriptor it showed, and marks a replacement as a change", () => {
@@ -198,6 +206,15 @@ describe("room events in the session feed", () => {
       ["file", "Dana Okafor opened .env (nothing sent)", "Room"],
       ["end", "Interview ended", "Room"],
     ]);
+  });
+
+  it("names the company and what the service said about it when the log records them", () => {
+    const company = (verification?: unknown) => ({ service: "Acme Rooms", consent: { company: verification === undefined ? { name: "Acme Robotics Ltd" } : { name: "Acme Robotics Ltd", verification } } });
+    expect(feedRow(event("room.joined", company({ status: "verified", method: "dns", domain: "acme-robotics.com", verifiedAt: "2026-10-15T12:00:00.000Z" })))?.detail).toBe(
+      "Agreed to share with Acme Robotics Ltd (domain acme-robotics.com verified by Acme Rooms)",
+    );
+    expect(feedRow(event("room.joined", company({ status: "unverified" })))?.detail).toBe("Agreed to share with Acme Robotics Ltd (not verified), through Acme Rooms");
+    expect(feedRow(event("room.joined", company()))?.detail).toBe("Agreed to share with Acme Robotics Ltd (no verification recorded), through Acme Rooms");
   });
 });
 

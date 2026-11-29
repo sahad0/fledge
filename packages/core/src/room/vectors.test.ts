@@ -52,6 +52,12 @@ describe("committed test vectors", () => {
       expect(canonicalJson(descriptor)).toBe(vector.canonical);
       expect(await hashConsent(descriptor)).toBe(vector.hash);
     }
+    const file = read("consent.json") as unknown as { cases: { descriptor: { company: { verification: { status: string; method?: string; domain?: string | null } } } }[]; rejected: { name: string; descriptor: unknown }[] };
+    // Every kind of statement is covered: unverified, dns, manual with and without a domain.
+    const kinds = new Set(file.cases.map(({ descriptor: { company: { verification: v } } }) => `${v.status}:${v.method ?? ""}:${v.domain === null ? "null" : "domain"}`));
+    expect([...kinds].sort()).toEqual(["unverified::domain", "verified:dns:domain", "verified:manual:domain", "verified:manual:null"].sort());
+    expect(file.rejected.length).toBeGreaterThanOrEqual(10);
+    for (const vector of file.rejected) expect(ConsentDescriptor.safeParse(vector.descriptor).success, vector.name).toBe(false);
   });
 
   it("join codes: normalise, reject and generate as listed", () => {

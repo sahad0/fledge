@@ -10,6 +10,10 @@ export const LONG_NAME = "Maximilian Alexander Featherstonehaugh-Montgomery von 
 export const LONG_QUESTION = `${"Could you explain, step by step, how you would confirm the cause before changing anything? ".repeat(12)}Thanks.`;
 
 export const HASH_1 = "a".repeat(64);
+
+export const DNS_VERIFIED = { status: "verified", method: "dns", domain: "acme-robotics.com", verifiedAt: "2026-10-15T12:00:00.000Z" } as const;
+export const MANUAL_VERIFIED = { status: "verified", method: "manual", domain: null, verifiedAt: "2026-10-20T09:15:00.000Z" } as const;
+export const UNVERIFIED = { status: "unverified" } as const;
 export const HASH_2 = "b".repeat(64);
 
 export function descriptor(overrides: Partial<ConsentDescriptor> = {}): ConsentDescriptor {
@@ -18,7 +22,7 @@ export function descriptor(overrides: Partial<ConsentDescriptor> = {}): ConsentD
     kind: "fledge.consent",
     interviewId: "iv_1",
     service: { name: "Fledge Rooms (test)", origin: "https://rooms.example.com", witnessKeyIds: ["0123456789abcdef"] },
-    company: { name: "Acme Robotics Ltd" },
+    company: { name: "Acme Robotics Ltd", verification: DNS_VERIFIED },
     participants: [SAM, DANA],
     shared: { events: true, workspaceFiles: true },
     retentionDays: 30,

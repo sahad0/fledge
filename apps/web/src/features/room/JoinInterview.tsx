@@ -194,8 +194,10 @@ export function JoinInterview({ mock = false }: { mock?: boolean }) {
         </p>
         {mock && (
           <p className="mt-1 mb-0 text-[12px] text-fg-3">
-            Sample data: any code joins. FLG-000-000 does not exist, FLG-DEN-1ED is turned away, FLG-REF-VSE asks for terms Fledge refuses. An
-            address containing "offline" cannot be reached.
+            Sample data: any code joins (a company whose domain the service checked). FLG-000-000 does not exist, FLG-DEN-1ED is turned away,
+            FLG-REF-VSE asks for terms Fledge refuses. The company: FLG-MAN-0A1 checked by hand, FLG-MAN-D0M by hand with a domain, FLG-NEW-C0D not
+            verified, FLG-VER-CHG changes while you read, FLG-P1N-NED through a service Fledge knows. An address containing "offline" cannot be
+            reached.
           </p>
         )}
       </form>

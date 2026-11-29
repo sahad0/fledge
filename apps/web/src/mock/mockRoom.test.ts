@@ -39,6 +39,34 @@ describe("the mock interview room", () => {
     vi.useRealTimers();
   });
 
+  it("has a room for each thing the service can say about the company, and for a service Fledge knows", async () => {
+    const consentFor = async (code: string) => {
+      const client = createMockClient();
+      await settle(client.joinRoom({ code, displayName: "Sam Rivera", service: SERVICE }));
+      await vi.advanceTimersByTimeAsync(MOCK_ROOM_SCRIPT.admit + MOCK_ROOM_SCRIPT.descriptor);
+      return client.mockRoom.view();
+    };
+    const dns = await consentFor("FLG-7K2-QXM");
+    expect(dns.consent!.descriptor!.company.verification).toMatchObject({ status: "verified", method: "dns", domain: "acme-robotics.com" });
+    expect(dns.service!.keysPinned).toBe(false);
+    expect((await consentFor(MOCK_ROOM_CODES.manual)).consent!.descriptor!.company.verification).toMatchObject({ status: "verified", method: "manual", domain: null });
+    expect((await consentFor(MOCK_ROOM_CODES.manualDomain)).consent!.descriptor!.company.verification).toMatchObject({ method: "manual", domain: "acme-robotics.com" });
+    expect((await consentFor(MOCK_ROOM_CODES.unverified)).consent!.descriptor!.company.verification).toEqual({ status: "unverified" });
+    const pinned = await consentFor(MOCK_ROOM_CODES.pinned);
+    expect(pinned.service!.keysPinned).toBe(true);
+    expect(pinned.consent!.warnings).toEqual([]);
+
+    const client = createMockClient();
+    await settle(client.joinRoom({ code: MOCK_ROOM_CODES.verificationChanges, displayName: "Sam Rivera", service: SERVICE }));
+    await vi.advanceTimersByTimeAsync(MOCK_ROOM_SCRIPT.admit + MOCK_ROOM_SCRIPT.descriptor);
+    const before = client.mockRoom.view().consent!;
+    expect(before.descriptor!.company.verification.status).toBe("verified");
+    await vi.advanceTimersByTimeAsync(MOCK_ROOM_SCRIPT.verificationChanges);
+    const after = client.mockRoom.view().consent!;
+    expect(after.descriptorHash).not.toBe(before.descriptorHash);
+    expect(after.descriptor!.company.verification).toEqual({ status: "unverified" });
+  });
+
   it("joins, waits, asks for consent, changes the request, goes live and ends with a certificate", async () => {
     const client = createMockClient();
     const views: RoomView[] = [];

@@ -358,6 +358,40 @@ describe("room refusals and other endings", () => {
     expect(roomView(t).phase).toBe("idle");
   };
 
+  it("shows what the service says about the company, and refuses a descriptor without that statement", async () => {
+    const manual = await fakeService({ verification: { status: "verified", method: "manual", domain: null, verifiedAt: "2026-10-20T09:15:00.000Z" } });
+    try {
+      await joinFake(manual);
+      // A waiting candidate still learns only the name.
+      expect(roomView(t).company).toEqual({ name: "Acme Robotics Ltd" });
+      await manual.admit();
+      const view = await until(() => roomView(t), (v) => v.consent !== null, "consent");
+      expect(view.consent!.refused).toBeNull();
+      expect(view.consent!.descriptor!.company).toEqual({
+        name: "Acme Robotics Ltd",
+        verification: { status: "verified", method: "manual", domain: null, verifiedAt: "2026-10-20T09:15:00.000Z" },
+      });
+      await t.api("POST", "/api/room/leave");
+      await finish();
+    } finally {
+      await manual.close();
+    }
+
+    // A service still sending the old shape: the request cannot be read, so it cannot be agreed to.
+    const old = await fakeService({ descriptor: (base) => ({ ...base, company: { name: base.company.name } }) as never });
+    try {
+      await joinFake(old);
+      await old.admit();
+      const view = await until(() => roomView(t), (v) => v.consent !== null, "consent");
+      expect(view.consent).toMatchObject({ descriptor: null, refused: expect.stringMatching(/cannot read/) });
+      expect(old.received.some((sent) => sent.type === "consent.give")).toBe(false);
+      await t.api("POST", "/api/room/leave");
+      await finish();
+    } finally {
+      await old.close();
+    }
+  });
+
   it("refuses a descriptor sanitising would change, or one naming another service", async () => {
     const secret = await fakeService({ descriptor: (base) => ({ ...base, task: { ...base.task, summary: "Use api_key=abc123def456ghi to call it." } }) });
     try {

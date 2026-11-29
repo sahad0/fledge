@@ -343,11 +343,14 @@ records the end. It refuses every other message type.
 - `joining`, `connecting`: a spinner; the join call can fail with the errors above.
 - `waiting`: only `company.name`; say the interviewer must let them in. Leave is possible.
 - `consent`: `consent` null for a moment, then the descriptor. Show every field: company,
+  and next to its name `company.verification` (DNS: the domain; by hand: that the service says
+  so, with the domain if any; unverified: that nobody checked), always as the service's statement
+  and, when `service.keysPinned` is false, as the claim of a service Fledge does not know;
   service name and origin, everyone in `descriptor.participants` with their role, what is shared
   (`shared.workspaceFiles` decides whether interviewers may open files), `retentionDays`, the
   task, the agent policy. Show every `warnings` entry (for now always the unknown-keys warning).
   If `refused` is set, show it and offer only leave. If a new descriptor arrives (the
-  `descriptorHash` changes, usually because someone joined), show the change. Consent sends the
+  `descriptorHash` changes, usually because someone joined or the verification changed), show the change. Consent sends the
   shown hash; decline and leave are always possible.
 - `starting`: a short wait while the workspace and session are made.
 - `live`: the session's own screens, plus the room: roster with changes called out
@@ -425,7 +428,7 @@ cut at 16 KB before hashing. The events table rejects UPDATE and DELETE.
 | `command.run` | `{ itemId, command, exitCode, failed, durationMs, output }` |
 | `test.run` | `{ itemId, command, passed, failed, ok, runner, origin: "agent" \| "app" \| "mcp" \| "user" }` |
 | `git.commit` | `{ sha, message, filesChanged, origin: "agent" \| "detected" \| "user" }` |
-| `room.joined` | `{ interviewId, service, participantId, consentHash, consent }` |
+| `room.joined` | `{ interviewId, service, participantId, consentHash, consent }` (`consent.company.verification` is absent in logs recorded before it existed: "not stated", not "unverified") |
 | `room.participant` | `{ change: "joined" \| "left", participant, rosterVersion }` |
 | `room.question` | `{ messageId, from, text }` |
 | `room.snippet` | `{ messageId, from, text, language }` |

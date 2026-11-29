@@ -1,6 +1,7 @@
 import type { FledgeEvent, Json } from "@fledge/core";
 
 import { agentName } from "./agents.ts";
+import { companyStatement, verificationSuffix } from "./company.ts";
 import { formatStats } from "./diff.ts";
 import { toolInputHint } from "./events.ts";
 import { truncate } from "./format.ts";
@@ -22,6 +23,23 @@ export interface FeedRow {
 }
 
 const str = (value: Json | undefined): string | null => (typeof value === "string" && value !== "" ? value : null);
+
+/**
+ * "Agreed to share with Acme Robotics Ltd (domain acme-robotics.com verified by Fledge Rooms)":
+ * the company, and what the service said about it as the log recorded it. A log without the
+ * company says only the service, as before.
+ */
+function agreedText(data: { [key: string]: Json }): string {
+  const service = str(data.service) ?? "the rooms service";
+  const consent = data.consent;
+  const company = consent !== null && typeof consent === "object" && !Array.isArray(consent) ? consent.company : undefined;
+  const name = company !== null && typeof company === "object" && !Array.isArray(company) ? str(company.name) : null;
+  if (name === null) return `Agreed to share with ${service}`;
+  const statement = companyStatement(company);
+  const suffix = verificationSuffix(statement, service);
+  // A verified statement already names the service; the others say whom the sharing goes through.
+  return statement.kind === "dns" || statement.kind === "manual" ? `Agreed to share with ${name} ${suffix}` : `Agreed to share with ${name} ${suffix}, through ${service}`;
+}
 const num = (value: Json | undefined): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
 
 function actorOf(event: FledgeEvent): FeedActor {
@@ -93,7 +111,7 @@ export function feedRow(event: FledgeEvent, waiting = false): FeedRow | null {
     case "git.commit":
       return row("commit", `${str(data.sha)?.slice(0, 7) ?? ""} ${str(data.message) ?? ""}`.trim());
     case "room.joined":
-      return row("room", `Agreed to share with ${str(data.service) ?? "the rooms service"}`);
+      return row("room", agreedText(data));
     case "room.participant":
       return row(data.change === "left" ? "left" : "joined", personName(data.participant));
     case "room.question":

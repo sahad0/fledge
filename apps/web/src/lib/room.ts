@@ -2,6 +2,7 @@
 // the plain words for each state. No React, so every rule here is tested in Node.
 import type { ConsentDescriptor, Participant, RoomEndView, RoomFileViewView, RoomPhase, RoomView } from "@fledge/core";
 
+import { verificationChange } from "./company.ts";
 import { plural } from "./format.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -96,6 +97,8 @@ export interface DescriptorChange {
   readonly left: ReadonlyArray<Participant>;
   /** Plain names of the other parts that changed, such as "whether files are shared". */
   readonly other: ReadonlyArray<string>;
+  /** What the service now says about the company, when that changed; shown like a roster change. */
+  readonly verification: string | null;
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -106,7 +109,8 @@ export function descriptorChange(before: ConsentDescriptor, after: ConsentDescri
   const was = ids(before.participants);
   const now = ids(after.participants);
   const other: string[] = [];
-  if (!same(before.company, after.company)) other.push("the company");
+  if (before.company.name !== after.company.name) other.push("the company's name");
+  const verification = verificationChange(before.company, after.company);
   if (!same(before.service, after.service)) other.push("the rooms service");
   if (!same(before.shared, after.shared)) other.push("whether interviewers may open files");
   if (before.retentionDays !== after.retentionDays) other.push("how long the company keeps the data");
@@ -122,6 +126,7 @@ export function descriptorChange(before: ConsentDescriptor, after: ConsentDescri
     joined: after.participants.filter((person) => !was.has(person.id)),
     left: before.participants.filter((person) => !now.has(person.id)),
     other,
+    verification,
   };
 }
 
@@ -131,6 +136,7 @@ export function describeChange(change: DescriptorChange): string {
   const names = (list: ReadonlyArray<Participant>) => list.map((person) => `${person.displayName} (${ROLE_LABELS[person.role]})`).join(", ");
   if (change.joined.length > 0) parts.push(`${names(change.joined)} joined.`);
   if (change.left.length > 0) parts.push(`${names(change.left)} left.`);
+  if (change.verification !== null) parts.push(change.verification);
   if (change.other.length > 0) parts.push(`Changed: ${change.other.join(", ")}.`);
   return parts.length === 0 ? "The request was issued again." : parts.join(" ");
 }

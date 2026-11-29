@@ -35,7 +35,7 @@
         "interviewId": "iv_7Hq2KxP9",
         "service": "Fledge Rooms (test)",
         "participantId": "p_cand",
-        "consentHash": "9f01b4c9bba2cdd8fd0ca83e95e70460e9e57893bd2b1af7593b06b965183468",
+        "consentHash": "d9dabd0ed07f118a61b6eeb276304237b7e60680e60c685c3a9fa6c2c176a924",
         "consent": {
           "v": 1,
           "kind": "fledge.consent",
@@ -48,7 +48,13 @@
             ]
           },
           "company": {
-            "name": "Acme Robotics Ltd"
+            "name": "Acme Robotics Ltd",
+            "verification": {
+              "status": "verified",
+              "method": "dns",
+              "domain": "acme-robotics.example",
+              "verifiedAt": "2026-10-15T12:00:00.000Z"
+            }
           },
           "participants": [
             {
@@ -85,7 +91,7 @@
         }
       },
       "prev": "6d025bafa44bee5745165bdd3c014b2105c2108b058af30cbc98f22f55ca1542",
-      "hash": "68d468bc73ffad13ae4532da66f4bf8768e7e9a85196899cd834922ddc383d5b"
+      "hash": "1be22da80717b06e964f414dcec70fe0910fceb320dd485be0f9dff7f76be037"
     },
     {
       "v": 1,
@@ -101,8 +107,8 @@
         "chars": 66,
         "intent": "prompt"
       },
-      "prev": "68d468bc73ffad13ae4532da66f4bf8768e7e9a85196899cd834922ddc383d5b",
-      "hash": "bbf5efb528c6f7eb5593198739795858827acca8ac7c0cbac96225acc2dc24a7"
+      "prev": "1be22da80717b06e964f414dcec70fe0910fceb320dd485be0f9dff7f76be037",
+      "hash": "ad814bc7e4ae5ce93a9c7ad9922d20617f1fd954371a417147946a1c1c8319fd"
     },
     {
       "v": 1,
@@ -122,8 +128,8 @@
         },
         "terminalId": "term-1"
       },
-      "prev": "bbf5efb528c6f7eb5593198739795858827acca8ac7c0cbac96225acc2dc24a7",
-      "hash": "987dea70a5a3b81199a35fe7360d665d17a64b5ed4d7f15d6ec43df47739405b"
+      "prev": "ad814bc7e4ae5ce93a9c7ad9922d20617f1fd954371a417147946a1c1c8319fd",
+      "hash": "94aa8424b65051843922bb024a1dda98fcef63118c284aa95523ff04cbd83ced"
     },
     {
       "v": 1,
@@ -141,8 +147,8 @@
         "diff": "@@ -10,3 +10,4 @@\n-  return Math.round(amount * 100) / 100;\n+  // Work in pence: 1.005 * 100 is 100.49999999999999.\n+  return Math.round(Number(`${amount}e2`)) / 100;\n",
         "actor": "agent"
       },
-      "prev": "987dea70a5a3b81199a35fe7360d665d17a64b5ed4d7f15d6ec43df47739405b",
-      "hash": "f8d8cdc093184b13515e5edc6485ae7675a0edada7fc50aacd54b6f4e40f5f91"
+      "prev": "94aa8424b65051843922bb024a1dda98fcef63118c284aa95523ff04cbd83ced",
+      "hash": "6627218aff662dabfdf4344783b72e0abbe40d59a66e464d256cdccb07201882"
     },
     {
       "v": 1,
@@ -161,8 +167,8 @@
         },
         "text": "Why not use a decimal library? Café au lait, 中文."
       },
-      "prev": "f8d8cdc093184b13515e5edc6485ae7675a0edada7fc50aacd54b6f4e40f5f91",
-      "hash": "7d9fcd4cb484b30f19877dce26aef4e77c26b3d30a6b4c874780be6999c21a48"
+      "prev": "6627218aff662dabfdf4344783b72e0abbe40d59a66e464d256cdccb07201882",
+      "hash": "7c18c4323d6ca0ade5325b444d9d1345efad778ea7bed6910c65cd85f8340078"
     },
     {
       "v": 1,
@@ -180,8 +186,8 @@
         "durationMs": 812,
         "output": "not ok 1 - refunds 100.05\n  expected: 100.05\n  actual: 100.04\n"
       },
-      "prev": "7d9fcd4cb484b30f19877dce26aef4e77c26b3d30a6b4c874780be6999c21a48",
-      "hash": "1157ef3da4da154fa3cc362d58405ce0827c0386649390b913c1812c38c4c658"
+      "prev": "7c18c4323d6ca0ade5325b444d9d1345efad778ea7bed6910c65cd85f8340078",
+      "hash": "0242cc792e71b755b596cea23ac74c8e9419f2c9e34506b8647ea1a27b2f2b42"
     },
     {
       "v": 1,
@@ -192,8 +198,8 @@
       "type": "room.paused",
       "provider": null,
       "data": {},
-      "prev": "1157ef3da4da154fa3cc362d58405ce0827c0386649390b913c1812c38c4c658",
-      "hash": "18cb81faf79c69f9e03be820e55d8c8560bd8358670ac7207cdad0b8133e32a3"
+      "prev": "0242cc792e71b755b596cea23ac74c8e9419f2c9e34506b8647ea1a27b2f2b42",
+      "hash": "ae99a03be93894fe53c54ccdb9dab5cf9593ec1a92aca3775288e404641777fc"
     },
     {
       "v": 1,
@@ -212,8 +218,8 @@
         "runner": "node",
         "origin": "agent"
       },
-      "prev": "18cb81faf79c69f9e03be820e55d8c8560bd8358670ac7207cdad0b8133e32a3",
-      "hash": "eee263446f159fe7e284e6bc06e07936f0b02534b6c83174e7cac911aca17c7d"
+      "prev": "ae99a03be93894fe53c54ccdb9dab5cf9593ec1a92aca3775288e404641777fc",
+      "hash": "09eefe70a4f651b36297b351de58e82d18f0938b21a0248e333b1d4943d67209"
     },
     {
       "v": 1,
@@ -227,8 +233,8 @@
         "pausedMs": 99000,
         "eventsWhilePaused": 1
       },
-      "prev": "eee263446f159fe7e284e6bc06e07936f0b02534b6c83174e7cac911aca17c7d",
-      "hash": "393fbf4e5536e19d7faa67885049e84793193140be6c2a2af7eda19de3ee1c45"
+      "prev": "09eefe70a4f651b36297b351de58e82d18f0938b21a0248e333b1d4943d67209",
+      "hash": "ec45671a7758741e262eca2697ba114c1790ac339e59523b725fff27a4668c3d"
     },
     {
       "v": 1,
@@ -244,8 +250,8 @@
         "filesChanged": 2,
         "origin": "user"
       },
-      "prev": "393fbf4e5536e19d7faa67885049e84793193140be6c2a2af7eda19de3ee1c45",
-      "hash": "5c8e92db536f3b206fc6f33a502bf9fac8ab4d72aa3f874b43c491709b4a9865"
+      "prev": "ec45671a7758741e262eca2697ba114c1790ac339e59523b725fff27a4668c3d",
+      "hash": "4b98e268dfe54bd9cbc6995a0b481fcf69bb0e8e0c9061d1f7c27fb494731a90"
     },
     {
       "v": 1,
@@ -263,8 +269,8 @@
           "displayName": "Dana Okafor"
         }
       },
-      "prev": "5c8e92db536f3b206fc6f33a502bf9fac8ab4d72aa3f874b43c491709b4a9865",
-      "hash": "053e91ccffc9b1f222c9cdf1afb83e9077efd8f810d13225be2b3c2888678b41"
+      "prev": "4b98e268dfe54bd9cbc6995a0b481fcf69bb0e8e0c9061d1f7c27fb494731a90",
+      "hash": "da9cdacccfe656bfd685ff882c9b2d92ec54569a335c6b1825620eccef47d5fc"
     },
     {
       "v": 1,
@@ -277,8 +283,8 @@
       "data": {
         "reason": "room_ended"
       },
-      "prev": "053e91ccffc9b1f222c9cdf1afb83e9077efd8f810d13225be2b3c2888678b41",
-      "hash": "dd303617fe262403eb15ad688a3648791c3016901c6723415ce9ef41923a9383"
+      "prev": "da9cdacccfe656bfd685ff882c9b2d92ec54569a335c6b1825620eccef47d5fc",
+      "hash": "2673c170ea70df6db48341a6d6e94522e2e7f3aecedde00a233dc258ea609c36"
     }
   ],
   "expected": [
@@ -289,63 +295,63 @@
     },
     {
       "seq": 1,
-      "hashInput": "{\"data\":{\"consent\":{\"agentPolicy\":{\"allowed\":null,\"summary\":\"Any coding agent you would use at work.\"},\"company\":{\"name\":\"Acme Robotics Ltd\"},\"interviewId\":\"iv_7Hq2KxP9\",\"issuedAt\":\"2026-11-02T08:59:30.000Z\",\"kind\":\"fledge.consent\",\"participants\":[{\"displayName\":\"Sam Rivera\",\"id\":\"p_cand\",\"role\":\"candidate\"},{\"displayName\":\"Dana Okafor\",\"id\":\"p_int1\",\"role\":\"interviewer\"},{\"displayName\":\"Lee Chen\",\"id\":\"p_obs1\",\"role\":\"observer\"}],\"retentionDays\":30,\"service\":{\"name\":\"Fledge Rooms (test)\",\"origin\":\"https://rooms.example.test\",\"witnessKeyIds\":[\"b7c4de6bb5f2e7e1\"]},\"shared\":{\"events\":true,\"workspaceFiles\":true},\"task\":{\"summary\":\"Refunds over £100 are off by a penny. Find out why and fix it, with a test.\",\"timeLimitMinutes\":45,\"title\":\"Fix the refund rounding bug\"},\"v\":1},\"consentHash\":\"9f01b4c9bba2cdd8fd0ca83e95e70460e9e57893bd2b1af7593b06b965183468\",\"interviewId\":\"iv_7Hq2KxP9\",\"participantId\":\"p_cand\",\"service\":\"Fledge Rooms (test)\"},\"prev\":\"6d025bafa44bee5745165bdd3c014b2105c2108b058af30cbc98f22f55ca1542\",\"provider\":null,\"seq\":1,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"room\",\"ts\":\"2026-11-02T09:00:20.000Z\",\"type\":\"room.joined\",\"v\":1}",
-      "hash": "68d468bc73ffad13ae4532da66f4bf8768e7e9a85196899cd834922ddc383d5b"
+      "hashInput": "{\"data\":{\"consent\":{\"agentPolicy\":{\"allowed\":null,\"summary\":\"Any coding agent you would use at work.\"},\"company\":{\"name\":\"Acme Robotics Ltd\",\"verification\":{\"domain\":\"acme-robotics.example\",\"method\":\"dns\",\"status\":\"verified\",\"verifiedAt\":\"2026-10-15T12:00:00.000Z\"}},\"interviewId\":\"iv_7Hq2KxP9\",\"issuedAt\":\"2026-11-02T08:59:30.000Z\",\"kind\":\"fledge.consent\",\"participants\":[{\"displayName\":\"Sam Rivera\",\"id\":\"p_cand\",\"role\":\"candidate\"},{\"displayName\":\"Dana Okafor\",\"id\":\"p_int1\",\"role\":\"interviewer\"},{\"displayName\":\"Lee Chen\",\"id\":\"p_obs1\",\"role\":\"observer\"}],\"retentionDays\":30,\"service\":{\"name\":\"Fledge Rooms (test)\",\"origin\":\"https://rooms.example.test\",\"witnessKeyIds\":[\"b7c4de6bb5f2e7e1\"]},\"shared\":{\"events\":true,\"workspaceFiles\":true},\"task\":{\"summary\":\"Refunds over £100 are off by a penny. Find out why and fix it, with a test.\",\"timeLimitMinutes\":45,\"title\":\"Fix the refund rounding bug\"},\"v\":1},\"consentHash\":\"d9dabd0ed07f118a61b6eeb276304237b7e60680e60c685c3a9fa6c2c176a924\",\"interviewId\":\"iv_7Hq2KxP9\",\"participantId\":\"p_cand\",\"service\":\"Fledge Rooms (test)\"},\"prev\":\"6d025bafa44bee5745165bdd3c014b2105c2108b058af30cbc98f22f55ca1542\",\"provider\":null,\"seq\":1,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"room\",\"ts\":\"2026-11-02T09:00:20.000Z\",\"type\":\"room.joined\",\"v\":1}",
+      "hash": "1be22da80717b06e964f414dcec70fe0910fceb320dd485be0f9dff7f76be037"
     },
     {
       "seq": 2,
-      "hashInput": "{\"data\":{\"chars\":66,\"intent\":\"prompt\",\"itemId\":\"u1\",\"text\":\"Find why refunds over £100 lose a penny. Don't change the API. 🧐\"},\"prev\":\"68d468bc73ffad13ae4532da66f4bf8768e7e9a85196899cd834922ddc383d5b\",\"provider\":\"claude\",\"seq\":2,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"user\",\"ts\":\"2026-11-02T09:00:45.000Z\",\"type\":\"prompt.submitted\",\"v\":1}",
-      "hash": "bbf5efb528c6f7eb5593198739795858827acca8ac7c0cbac96225acc2dc24a7"
+      "hashInput": "{\"data\":{\"chars\":66,\"intent\":\"prompt\",\"itemId\":\"u1\",\"text\":\"Find why refunds over £100 lose a penny. Don't change the API. 🧐\"},\"prev\":\"1be22da80717b06e964f414dcec70fe0910fceb320dd485be0f9dff7f76be037\",\"provider\":\"claude\",\"seq\":2,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"user\",\"ts\":\"2026-11-02T09:00:45.000Z\",\"type\":\"prompt.submitted\",\"v\":1}",
+      "hash": "ad814bc7e4ae5ce93a9c7ad9922d20617f1fd954371a417147946a1c1c8319fd"
     },
     {
       "seq": 3,
-      "hashInput": "{\"data\":{\"input\":{\"path\":\"src\",\"pattern\":\"Math.round\"},\"itemId\":\"t1\",\"kind\":\"search\",\"terminalId\":\"term-1\",\"tool\":\"Grep\"},\"prev\":\"bbf5efb528c6f7eb5593198739795858827acca8ac7c0cbac96225acc2dc24a7\",\"provider\":\"claude\",\"seq\":3,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"agent\",\"ts\":\"2026-11-02T09:00:50.000Z\",\"type\":\"tool.call\",\"v\":1}",
-      "hash": "987dea70a5a3b81199a35fe7360d665d17a64b5ed4d7f15d6ec43df47739405b"
+      "hashInput": "{\"data\":{\"input\":{\"path\":\"src\",\"pattern\":\"Math.round\"},\"itemId\":\"t1\",\"kind\":\"search\",\"terminalId\":\"term-1\",\"tool\":\"Grep\"},\"prev\":\"ad814bc7e4ae5ce93a9c7ad9922d20617f1fd954371a417147946a1c1c8319fd\",\"provider\":\"claude\",\"seq\":3,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"agent\",\"ts\":\"2026-11-02T09:00:50.000Z\",\"type\":\"tool.call\",\"v\":1}",
+      "hash": "94aa8424b65051843922bb024a1dda98fcef63118c284aa95523ff04cbd83ced"
     },
     {
       "seq": 4,
-      "hashInput": "{\"data\":{\"actor\":\"agent\",\"additions\":2,\"deletions\":1,\"diff\":\"@@ -10,3 +10,4 @@\\n-  return Math.round(amount * 100) / 100;\\n+  // Work in pence: 1.005 * 100 is 100.49999999999999.\\n+  return Math.round(Number(`${amount}e2`)) / 100;\\n\",\"itemId\":\"t2\",\"path\":\"src/refunds.js\"},\"prev\":\"987dea70a5a3b81199a35fe7360d665d17a64b5ed4d7f15d6ec43df47739405b\",\"provider\":\"claude\",\"seq\":4,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"agent\",\"ts\":\"2026-11-02T09:01:15.000Z\",\"type\":\"file.edit\",\"v\":1}",
-      "hash": "f8d8cdc093184b13515e5edc6485ae7675a0edada7fc50aacd54b6f4e40f5f91"
+      "hashInput": "{\"data\":{\"actor\":\"agent\",\"additions\":2,\"deletions\":1,\"diff\":\"@@ -10,3 +10,4 @@\\n-  return Math.round(amount * 100) / 100;\\n+  // Work in pence: 1.005 * 100 is 100.49999999999999.\\n+  return Math.round(Number(`${amount}e2`)) / 100;\\n\",\"itemId\":\"t2\",\"path\":\"src/refunds.js\"},\"prev\":\"94aa8424b65051843922bb024a1dda98fcef63118c284aa95523ff04cbd83ced\",\"provider\":\"claude\",\"seq\":4,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"agent\",\"ts\":\"2026-11-02T09:01:15.000Z\",\"type\":\"file.edit\",\"v\":1}",
+      "hash": "6627218aff662dabfdf4344783b72e0abbe40d59a66e464d256cdccb07201882"
     },
     {
       "seq": 5,
-      "hashInput": "{\"data\":{\"from\":{\"displayName\":\"Dana Okafor\",\"id\":\"p_int1\",\"role\":\"interviewer\"},\"messageId\":\"m_q1\",\"text\":\"Why not use a decimal library? Café au lait, 中文.\"},\"prev\":\"f8d8cdc093184b13515e5edc6485ae7675a0edada7fc50aacd54b6f4e40f5f91\",\"provider\":null,\"seq\":5,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"room\",\"ts\":\"2026-11-02T09:02:10.000Z\",\"type\":\"room.question\",\"v\":1}",
-      "hash": "7d9fcd4cb484b30f19877dce26aef4e77c26b3d30a6b4c874780be6999c21a48"
+      "hashInput": "{\"data\":{\"from\":{\"displayName\":\"Dana Okafor\",\"id\":\"p_int1\",\"role\":\"interviewer\"},\"messageId\":\"m_q1\",\"text\":\"Why not use a decimal library? Café au lait, 中文.\"},\"prev\":\"6627218aff662dabfdf4344783b72e0abbe40d59a66e464d256cdccb07201882\",\"provider\":null,\"seq\":5,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"room\",\"ts\":\"2026-11-02T09:02:10.000Z\",\"type\":\"room.question\",\"v\":1}",
+      "hash": "7c18c4323d6ca0ade5325b444d9d1345efad778ea7bed6910c65cd85f8340078"
     },
     {
       "seq": 6,
-      "hashInput": "{\"data\":{\"command\":\"node --test\",\"durationMs\":812,\"exitCode\":1,\"failed\":true,\"itemId\":\"t3\",\"output\":\"not ok 1 - refunds 100.05\\n  expected: 100.05\\n  actual: 100.04\\n\"},\"prev\":\"7d9fcd4cb484b30f19877dce26aef4e77c26b3d30a6b4c874780be6999c21a48\",\"provider\":\"claude\",\"seq\":6,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"agent\",\"ts\":\"2026-11-02T09:02:40.000Z\",\"type\":\"command.run\",\"v\":1}",
-      "hash": "1157ef3da4da154fa3cc362d58405ce0827c0386649390b913c1812c38c4c658"
+      "hashInput": "{\"data\":{\"command\":\"node --test\",\"durationMs\":812,\"exitCode\":1,\"failed\":true,\"itemId\":\"t3\",\"output\":\"not ok 1 - refunds 100.05\\n  expected: 100.05\\n  actual: 100.04\\n\"},\"prev\":\"7c18c4323d6ca0ade5325b444d9d1345efad778ea7bed6910c65cd85f8340078\",\"provider\":\"claude\",\"seq\":6,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"agent\",\"ts\":\"2026-11-02T09:02:40.000Z\",\"type\":\"command.run\",\"v\":1}",
+      "hash": "0242cc792e71b755b596cea23ac74c8e9419f2c9e34506b8647ea1a27b2f2b42"
     },
     {
       "seq": 7,
-      "hashInput": "{\"data\":{},\"prev\":\"1157ef3da4da154fa3cc362d58405ce0827c0386649390b913c1812c38c4c658\",\"provider\":null,\"seq\":7,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"room\",\"ts\":\"2026-11-02T09:03:20.000Z\",\"type\":\"room.paused\",\"v\":1}",
-      "hash": "18cb81faf79c69f9e03be820e55d8c8560bd8358670ac7207cdad0b8133e32a3"
+      "hashInput": "{\"data\":{},\"prev\":\"0242cc792e71b755b596cea23ac74c8e9419f2c9e34506b8647ea1a27b2f2b42\",\"provider\":null,\"seq\":7,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"room\",\"ts\":\"2026-11-02T09:03:20.000Z\",\"type\":\"room.paused\",\"v\":1}",
+      "hash": "ae99a03be93894fe53c54ccdb9dab5cf9593ec1a92aca3775288e404641777fc"
     },
     {
       "seq": 8,
-      "hashInput": "{\"data\":{\"command\":\"node --test\",\"failed\":0,\"itemId\":\"t4\",\"ok\":true,\"origin\":\"agent\",\"passed\":12,\"runner\":\"node\"},\"prev\":\"18cb81faf79c69f9e03be820e55d8c8560bd8358670ac7207cdad0b8133e32a3\",\"provider\":\"claude\",\"seq\":8,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"agent\",\"ts\":\"2026-11-02T09:03:50.000Z\",\"type\":\"test.run\",\"v\":1}",
-      "hash": "eee263446f159fe7e284e6bc06e07936f0b02534b6c83174e7cac911aca17c7d"
+      "hashInput": "{\"data\":{\"command\":\"node --test\",\"failed\":0,\"itemId\":\"t4\",\"ok\":true,\"origin\":\"agent\",\"passed\":12,\"runner\":\"node\"},\"prev\":\"ae99a03be93894fe53c54ccdb9dab5cf9593ec1a92aca3775288e404641777fc\",\"provider\":\"claude\",\"seq\":8,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"agent\",\"ts\":\"2026-11-02T09:03:50.000Z\",\"type\":\"test.run\",\"v\":1}",
+      "hash": "09eefe70a4f651b36297b351de58e82d18f0938b21a0248e333b1d4943d67209"
     },
     {
       "seq": 9,
-      "hashInput": "{\"data\":{\"eventsWhilePaused\":1,\"pausedMs\":99000},\"prev\":\"eee263446f159fe7e284e6bc06e07936f0b02534b6c83174e7cac911aca17c7d\",\"provider\":null,\"seq\":9,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"room\",\"ts\":\"2026-11-02T09:05:00.000Z\",\"type\":\"room.resumed\",\"v\":1}",
-      "hash": "393fbf4e5536e19d7faa67885049e84793193140be6c2a2af7eda19de3ee1c45"
+      "hashInput": "{\"data\":{\"eventsWhilePaused\":1,\"pausedMs\":99000},\"prev\":\"09eefe70a4f651b36297b351de58e82d18f0938b21a0248e333b1d4943d67209\",\"provider\":null,\"seq\":9,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"room\",\"ts\":\"2026-11-02T09:05:00.000Z\",\"type\":\"room.resumed\",\"v\":1}",
+      "hash": "ec45671a7758741e262eca2697ba114c1790ac339e59523b725fff27a4668c3d"
     },
     {
       "seq": 10,
-      "hashInput": "{\"data\":{\"filesChanged\":2,\"message\":\"Fix refund rounding for amounts over 100\",\"origin\":\"user\",\"sha\":\"9f2c1e7d8a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d\"},\"prev\":\"393fbf4e5536e19d7faa67885049e84793193140be6c2a2af7eda19de3ee1c45\",\"provider\":null,\"seq\":10,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"user\",\"ts\":\"2026-11-02T09:05:30.000Z\",\"type\":\"git.commit\",\"v\":1}",
-      "hash": "5c8e92db536f3b206fc6f33a502bf9fac8ab4d72aa3f874b43c491709b4a9865"
+      "hashInput": "{\"data\":{\"filesChanged\":2,\"message\":\"Fix refund rounding for amounts over 100\",\"origin\":\"user\",\"sha\":\"9f2c1e7d8a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d\"},\"prev\":\"ec45671a7758741e262eca2697ba114c1790ac339e59523b725fff27a4668c3d\",\"provider\":null,\"seq\":10,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"user\",\"ts\":\"2026-11-02T09:05:30.000Z\",\"type\":\"git.commit\",\"v\":1}",
+      "hash": "4b98e268dfe54bd9cbc6995a0b481fcf69bb0e8e0c9061d1f7c27fb494731a90"
     },
     {
       "seq": 11,
-      "hashInput": "{\"data\":{\"by\":{\"displayName\":\"Dana Okafor\",\"id\":\"p_int1\",\"role\":\"interviewer\"},\"reason\":\"interviewer_ended\"},\"prev\":\"5c8e92db536f3b206fc6f33a502bf9fac8ab4d72aa3f874b43c491709b4a9865\",\"provider\":null,\"seq\":11,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"room\",\"ts\":\"2026-11-02T09:40:00.000Z\",\"type\":\"room.ended\",\"v\":1}",
-      "hash": "053e91ccffc9b1f222c9cdf1afb83e9077efd8f810d13225be2b3c2888678b41"
+      "hashInput": "{\"data\":{\"by\":{\"displayName\":\"Dana Okafor\",\"id\":\"p_int1\",\"role\":\"interviewer\"},\"reason\":\"interviewer_ended\"},\"prev\":\"4b98e268dfe54bd9cbc6995a0b481fcf69bb0e8e0c9061d1f7c27fb494731a90\",\"provider\":null,\"seq\":11,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"room\",\"ts\":\"2026-11-02T09:40:00.000Z\",\"type\":\"room.ended\",\"v\":1}",
+      "hash": "da9cdacccfe656bfd685ff882c9b2d92ec54569a335c6b1825620eccef47d5fc"
     },
     {
       "seq": 12,
-      "hashInput": "{\"data\":{\"reason\":\"room_ended\"},\"prev\":\"053e91ccffc9b1f222c9cdf1afb83e9077efd8f810d13225be2b3c2888678b41\",\"provider\":null,\"seq\":12,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"system\",\"ts\":\"2026-11-02T09:40:01.000Z\",\"type\":\"session.end\",\"v\":1}",
-      "hash": "dd303617fe262403eb15ad688a3648791c3016901c6723415ce9ef41923a9383"
+      "hashInput": "{\"data\":{\"reason\":\"room_ended\"},\"prev\":\"da9cdacccfe656bfd685ff882c9b2d92ec54569a335c6b1825620eccef47d5fc\",\"provider\":null,\"seq\":12,\"session\":\"0f8e5a52-6a3c-4c1e-9d7e-2b7c1d9e4a10\",\"source\":\"system\",\"ts\":\"2026-11-02T09:40:01.000Z\",\"type\":\"session.end\",\"v\":1}",
+      "hash": "2673c170ea70df6db48341a6d6e94522e2e7f3aecedde00a233dc258ea609c36"
     }
   ]
 }

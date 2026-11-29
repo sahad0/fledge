@@ -5,7 +5,7 @@
 // deterministic by definition.
 import { canonicalJson } from "../canonicalJson.ts";
 import type { EventData, EventSource, EventType, FledgeEvent, Json } from "../events.ts";
-import { hashConsent, type ConsentDescriptor } from "./consent.ts";
+import { ConsentDescriptor, hashConsent } from "./consent.ts";
 import { ed25519PublicKey, eventHash, eventHashInput, sha256HexAsync, toBase64Url, toHex, utf8, witnessKeyId } from "./crypto.ts";
 import { generateJoinCode, normalizeJoinCode } from "./joinCode.ts";
 import { WitnessLedger } from "./ledger.ts";
@@ -88,7 +88,7 @@ export function consentDescriptor(keyId: string, overrides: Partial<ConsentDescr
     kind: "fledge.consent",
     interviewId: INTERVIEW_ID,
     service: { name: SERVICE_NAME, origin: "https://rooms.example.test", witnessKeyIds: [keyId] },
-    company: { name: "Acme Robotics Ltd" },
+    company: { name: "Acme Robotics Ltd", verification: { status: "verified", method: "dns", domain: "acme-robotics.example", verifiedAt: "2026-10-15T12:00:00.000Z" } },
     participants: [people.candidate, people.interviewer, people.observer],
     shared: { events: true, workspaceFiles: true },
     retentionDays: 30,
@@ -342,12 +342,48 @@ export async function buildTestVectors(): Promise<Record<string, unknown>> {
         agentPolicy: { summary: "Claude Code or Codex only.", allowed: ["claude", "codex"] },
         task: { title: "Add pagination", summary: null, timeLimitMinutes: null },
         retentionDays: 365,
+        company: { name: `B${ch(0xfc)}cher & S${ch(0xf6)}hne GmbH`, verification: { status: "verified", method: "dns", domain: "xn--bcher-kva.example", verifiedAt: "2026-09-01T07:30:00.000Z" } },
       }),
+    ],
+    ["a company nobody has verified", consentDescriptor(key.keyId, { company: { name: "Acme Robotics Ltd", verification: { status: "unverified" } } })],
+    [
+      "verified by hand by the service's operator, with a domain",
+      consentDescriptor(key.keyId, {
+        company: { name: "Acme Robotics Ltd", verification: { status: "verified", method: "manual", domain: "acme-robotics.example", verifiedAt: "2026-10-20T09:15:00.000Z" } },
+      }),
+    ],
+    [
+      "verified by hand by the service's operator, no domain",
+      consentDescriptor(key.keyId, { company: { name: "Acme Robotics Ltd", verification: { status: "verified", method: "manual", domain: null, verifiedAt: "2026-10-20T09:15:00.000Z" } } }),
     ],
   ];
   for (const [name, descriptor] of variants) {
+    if (!ConsentDescriptor.safeParse(descriptor).success) throw new Error(`consent case ${name} does not parse`);
     consentCases.push({ name, descriptor, canonical: canonicalJson(descriptor), hash: await hashConsent(descriptor) });
   }
+  // Descriptors a strict parser must refuse, all because of company.verification (or its absence).
+  const verified = { status: "verified", method: "dns", domain: "acme-robotics.example", verifiedAt: "2026-10-15T12:00:00.000Z" };
+  const refusedCompanies: [string, unknown][] = [
+    ["no verification at all", { name: "Acme Robotics Ltd" }],
+    ["verified without a method", { name: "Acme Robotics Ltd", verification: { status: "verified", domain: "acme-robotics.example", verifiedAt: verified.verifiedAt } }],
+    ["dns with a null domain", { name: "Acme Robotics Ltd", verification: { ...verified, domain: null } }],
+    ["an upper-case domain", { name: "Acme Robotics Ltd", verification: { ...verified, domain: "Acme-Robotics.example" } }],
+    ["a domain over 253 characters", { name: "Acme Robotics Ltd", verification: { ...verified, domain: `${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(61)}.example` } }],
+    ["a domain label over 63 characters", { name: "Acme Robotics Ltd", verification: { ...verified, domain: `${"a".repeat(64)}.example` } }],
+    ["a domain that is not ASCII (it must be punycode)", { name: "Acme Robotics Ltd", verification: { ...verified, domain: `b${ch(0xfc)}cher.example` } }],
+    ["a domain with one label", { name: "Acme Robotics Ltd", verification: { ...verified, domain: "localhost" } }],
+    ["an IP address as the domain", { name: "Acme Robotics Ltd", verification: { ...verified, domain: "192.0.2.10" } }],
+    ["an unknown status", { name: "Acme Robotics Ltd", verification: { status: "pending" } }],
+    ["an unknown method", { name: "Acme Robotics Ltd", verification: { ...verified, method: "email" } }],
+    ["verifiedAt not in the protocol's time form", { name: "Acme Robotics Ltd", verification: { ...verified, verifiedAt: "2026-10-15T12:00:00Z" } }],
+    ["an extra key in verification", { name: "Acme Robotics Ltd", verification: { status: "unverified", reason: "new" } }],
+    ["an extra key in company", { name: "Acme Robotics Ltd", legalName: "Acme Robotics Limited", verification: { status: "unverified" } }],
+  ];
+  const consentRejected = refusedCompanies.map(([name, company]) => {
+    const descriptor = { ...consentDescriptor(key.keyId), company };
+    if (ConsentDescriptor.safeParse(descriptor).success) throw new Error(`rejected consent case ${name} parses`);
+    return { name, descriptor };
+  });
 
   // join-codes.json
   const valid = [
@@ -612,7 +648,12 @@ export async function buildTestVectors(): Promise<Record<string, unknown>> {
     "hygiene.json": hygieneVector,
     "canonical-json.json": { description: "Canonical JSON: parse inputJson, canonicalise, and compare with canonical, its UTF-8 bytes (hex) and their sha256.", cases: canonicalCases },
     "event-chain.json": chainVector,
-    "consent.json": { description: "Consent descriptor hashes: sha256 hex of the UTF-8 canonical JSON of the descriptor.", cases: consentCases },
+    "consent.json": {
+      description:
+        "Consent descriptor hashes: sha256 hex of the UTF-8 canonical JSON of the descriptor. Every descriptor in cases parses strictly; every one in rejected must be refused by a strict parser (each differs from a valid one only in company).",
+      cases: consentCases,
+      rejected: consentRejected,
+    },
     "join-codes.json": {
       description: "normalizeJoinCode(input) gives code, or rejects with reason. generateJoinCode with the given six random bytes gives code.",
       valid,

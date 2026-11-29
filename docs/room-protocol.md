@@ -537,7 +537,7 @@ host describes itself as `https://` with the same host and port, and the app acc
 | `kind` | `"fledge.consent"` | |
 | `interviewId` | id | |
 | `service` | `{ name (1-100), origin ("https://host"), witnessKeyIds (1-8 key ids) }` | who relays and witnesses, and with which keys |
-| `company` | `{ name (1-200) }` | |
+| `company` | `{ name (1-200), verification }` | `name` is what the company typed when it signed up; `verification` is what the service says it checked about who the company is ([8.4](#84-who-is-asking-company-verification)) |
 | `participants` | 1 to 50 participants | everyone in the room now, the candidate included |
 | `shared` | `{ events: true, workspaceFiles: boolean }` | the event log always; workspace files only if true. Terminal bytes and the screen have no switch: never |
 | `retentionDays` | integer 1 to 3650 | how long the company keeps what was shared after the end |
@@ -590,6 +590,59 @@ acknowledged (at first, the descriptor's), shows any change prominently, and rec
 results or certificates to a participant until the candidate has acknowledged a roster version that
 includes them. While the candidate is offline, new participants wait. Consent is not asked again;
 the candidate can pause or leave.
+
+### 8.4 Who is asking: company verification
+
+Anyone can sign up to a rooms service as "Acme Robotics Ltd". So the descriptor also carries what
+the service says it checked about the company, in `company.verification`. It is required, and the
+app's parser is strict: any shape but these two is refused like any other bad descriptor.
+
+```
+verification:
+  | { status: "unverified" }
+  | { status: "verified", method: "dns" | "manual", domain: string | null, verifiedAt: time }
+```
+
+| Field | Rule |
+| --- | --- |
+| `status` | `unverified` (no other member) or `verified` |
+| `method` | `dns` or `manual`; required when verified |
+| `domain` | a DNS hostname: lower-case ASCII (an internationalised name in its punycode `xn--` form), at most 253 characters, at least two labels, each 1 to 63 of `a-z 0-9 -` and neither starting nor ending with `-`, a last label that is not all digits (no IP addresses), no trailing dot. Never null for `dns`; null for `manual` when the operator checked no domain |
+| `verifiedAt` | time, as everywhere in this protocol ([7](#7-messages)) |
+
+No other member is allowed in `company` or in `verification`. `consent.json` has a descriptor for
+each kind and a `rejected` list of shapes a parser must refuse.
+
+**What each one means, and does not.**
+
+- `dns`: the company showed it controlled `domain` at `verifiedAt`, by publishing a DNS TXT
+  record the service asked for. It does not show that `name` is that company's legal name, that the
+  person running the interview works there now, or that the domain still belongs to them.
+- `manual`: the service's operator says they checked the company by hand at `verifiedAt`
+  (and `domain`, when given, is the domain they checked). How they checked is not in the protocol.
+- `unverified`: nobody checked. `name` is only what the company typed. That is normal for many
+  small companies and says nothing bad about them.
+
+**Who is making the statement.** The rooms service, and nobody else: it is worth exactly as much
+as the candidate's trust in that service. For a service whose keys are pinned in the app
+([15.3](#153-pinning)), it is the statement of a service Fledge ships with. For a service this copy
+of Fledge does not know, it is that unknown service's claim, and the app shows it as such: Fledge
+itself never vouches for a company.
+
+**It is bound into the record.** `verification` is inside the descriptor, so it is covered by
+`descriptorHash`, recorded in `room.joined` (as part of `consent`), and named by the certificate's
+`consentHash`. A service cannot later claim it said something else, and a candidate cannot edit
+what they were shown. If the statement changes before the candidate consents, that is a new
+descriptor and a new consent request, shown to the candidate like a roster change.
+
+**Before admission** nothing changes: a waiting candidate still learns only `preview.companyName`.
+The statement arrives with the descriptor, after admission.
+
+**Logs recorded before this field existed** have a `room.joined` whose `consent.company` has no
+`verification`. They still verify: the consent hash covers exactly what was recorded, and
+verifiers parse a recorded descriptor with `verification` optional (`RecordedConsentDescriptor`).
+The app shows such a log's company as "verification not recorded", never as unverified, and never
+rewrites old events. A service must always send the field.
 
 ## 9. What is shared
 
@@ -1020,7 +1073,7 @@ the tamper vectors give the same code.
 | 5 | for each receipt `i`, in order: key and signature at `receivedAt`; same `interviewId` and `session` as the certificate; `seq == i`; `prevReceipt` is the hash of receipt `i − 1` (null for 0) and `prev` is receipt `i − 1`'s `eventHash` (null for 0) | `unknown_key`, `key_not_valid`, `bad_signature` (receipt seq); `wrong_session` (receipt seq); `receipt_sequence` (`i`); `receipt_chain_broken` (`i`) |
 | 6 | certificate `eventCount`, `headSeq`, `headHash`, `receiptHead` match the receipts | `certificate_mismatch` (null) |
 | 7 | for each receipt `i`: log event `i` exists with `seq == i`; its `session` is the certificate's; its recomputed hash equals its `hash`; its `hash` and `prev` equal the receipt's | `event_missing`, `wrong_session`, `event_altered`, `event_mismatch` (`i`) |
-| 8 | the first `room.joined` among the witnessed events has `consentHash` and `interviewId` equal to the certificate's, and its `consent` parses as a descriptor whose hash is `consentHash` | `consent_mismatch` (that event's seq, or null) |
+| 8 | the first `room.joined` among the witnessed events has `consentHash` and `interviewId` equal to the certificate's, and its `consent` parses as a recorded descriptor (`company.verification` may be absent in an old log, [8.4](#84-who-is-asking-company-verification)) whose hash is `consentHash` | `consent_mismatch` (that event's seq, or null) |
 
 When all pass, the result also lists late events, events stamped ahead of the witness, the largest
 clock offset, and the unwitnessed seqs after the head. `tamper.json` has a case for every code.
@@ -1054,6 +1107,17 @@ prepared before the service saw it.
 one error for unknown, expired and used codes, per-IP and global rate limits ([5.5](#55-join-rate-limits)).
 A successful guess lands in a waiting room an interviewer must open, and learns only the company
 name. Interviewers should check the waiting candidate's name before admitting.
+
+**Impersonating a company.** Anyone can sign up as "Acme Robotics Ltd" and invite a candidate to
+an interview. With [8.4](#84-who-is-asking-company-verification), the candidate sees before
+consenting whether the service checked anything: control of a domain (`dns`), or its operator's
+word (`manual`), or nothing. Solved: a company cannot claim a domain it does not control, and
+cannot change what the candidate was shown afterwards. Not solved: `name` stays the company's own
+wording (a look-alike domain such as `acme-robotlcs.com` can be verified honestly), a verified
+domain says nothing about the person running the interview, a lapsed or transferred domain keeps
+its old verification until the service checks again, and a dishonest or compromised service can
+state anything. That last is why the statement is only ever shown as the service's own, and as an
+unknown service's claim when its keys are not pinned.
 
 **A malicious interviewer.** Cannot run commands, write files or read outside the workspace on the
 candidate's computer: no message does it, and the app refuses unknown and reserved types. Can read
@@ -1117,6 +1181,11 @@ For the service implementers and for the integration that comes next:
 - **Scale.** One writer per interview ledger is required; how the service routes connections to it
   is open.
 - **Hosted.** What `environment: "hosted"` will require.
+- **Company verification.** How often the service re-checks a DNS verification, what it does when
+  the record disappears, and what an operator records for a manual check (a document, a call) are
+  the service's policy, not specified here. Whether verification should also appear in the join
+  preview (so a waiting candidate sees it) is open; today it does not, to keep a guessed code
+  learning as little as possible.
 - **Slow staff connections.** Whether the service buffers or drops `feed` for a slow browser
   (receipts and the certificate are unaffected either way).
 - **Richer tasks.** The descriptor carries the task as text only: a title, a summary and a time

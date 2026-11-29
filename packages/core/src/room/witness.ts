@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { canonicalJson } from "../canonicalJson.ts";
 import type { FledgeEvent as FledgeEventType } from "../events.ts";
-import { ConsentDescriptor, hashConsent, IsoTime, ParticipantRole, RoomId } from "./consent.ts";
+import { hashConsent, IsoTime, ParticipantRole, RecordedConsentDescriptor, RoomId } from "./consent.ts";
 import {
   ed25519PublicKey,
   ed25519Sign,
@@ -423,7 +423,8 @@ async function checkConsent(joined: FledgeEventType | undefined, certificate: Wi
   if (data.consentHash !== certificate.consentHash || data.interviewId !== certificate.interviewId) {
     return "The consent recorded in the log is not the consent the witness certificate names.";
   }
-  const descriptor = ConsentDescriptor.safeParse(data.consent);
+  // The recorded form: a log from before company verification existed still verifies.
+  const descriptor = RecordedConsentDescriptor.safeParse(data.consent);
   if (!descriptor.success || (await hashConsent(descriptor.data)) !== certificate.consentHash) {
     return "The consent descriptor in the log does not match its recorded hash.";
   }

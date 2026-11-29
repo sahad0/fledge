@@ -138,11 +138,15 @@ company's name. Nothing from any of your sessions is sent.
 **While you wait, and while the consent request is on screen.** Nothing from your sessions is
 sent. The service knows you are connected. If you decline or leave, nothing more is sent, ever.
 
-**What you are asked to agree to.** The consent request lists the company, the rooms service,
+**What you are asked to agree to.** The consent request lists the company, what the rooms service
+says it checked about who the company is (that the company controls a domain, that its operator
+checked the company by hand, or that nobody checked), the rooms service,
 everyone in the room by name and role, whether interviewers may open files in your workspace, how
 many days the company keeps what you share, the task and the rules for agents. Fledge shows all of
 it. It refuses a request it would have to change to record, or one that names a different service
-or interview.
+or interview. What the service says about the company is that service's statement, not Fledge's:
+Fledge does not check companies, and for a service whose keys are not built into Fledge it says
+so. The statement is recorded in your log with the rest of the request.
 
 **After you consent.** Fledge makes a new folder for the interview, starts a new session there and
 shares only that session. Your other sessions are never sent. These go to the rooms service, which

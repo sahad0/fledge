@@ -1,7 +1,7 @@
 // The report's "What happened": a session without room events renders exactly as it did before
 // room events were added (a file snapshot taken from the earlier code), and a room session shows
 // what the room did, in place, quieter than the work.
-import { scoreSession } from "@fledge/core";
+import { scoreSession, type FledgeEvent } from "@fledge/core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -86,7 +86,8 @@ describe("room events in the transcript", () => {
     const [start, first, second] = turns;
     expect(start!.room!.map((entry) => entry.kind)).toEqual(["consent", "timer"]);
     expect(start!.room![0]!.text).toBe(
-      "The candidate agreed to share this session with Acme Robotics Ltd through Acme Rooms. In the room: Sam Rivera (candidate), Dana Okafor (interviewer). Interviewers could open files; kept 30 days.",
+      // Recorded before company verification existed: shown as not stated, never as "not verified".
+      "The candidate agreed to share this session with Acme Robotics Ltd (no verification recorded) through Acme Rooms. In the room: Sam Rivera (candidate), Dana Okafor (interviewer). Interviewers could open files; kept 30 days.",
     );
     expect(start!.room![1]!.text).toBe("Dana Okafor set the timer to end 45:00 into the session. It enforces nothing.");
 
@@ -107,6 +108,23 @@ describe("room events in the transcript", () => {
     expect(second!.room!.map((entry) => entry.kind)).toEqual(["resumed", "joined", "snippet", "ended"]);
     expect(second!.room![1]!.text).toBe("Lee Park (observer) joined the room.");
     expect(second!.room![3]!.text).toBe("Dana Okafor ended the interview.");
+  });
+
+  it("names what the service said about the company in the consent line", () => {
+    const withVerification = (verification: unknown) =>
+      roomSession().map((event) =>
+        event.type === "room.joined"
+          ? { ...event, data: { ...event.data, consent: { ...(event.data.consent as object), company: { name: "Acme Robotics Ltd", verification } } } }
+          : event,
+      ) as FledgeEvent[];
+    const consentLine = (verification: unknown) => groupTurns(withVerification(verification), [])[0]!.room![0]!.text;
+    expect(consentLine({ status: "verified", method: "dns", domain: "acme-robotics.com", verifiedAt: "2026-10-15T12:00:00.000Z" })).toMatch(
+      /^The candidate agreed to share this session with Acme Robotics Ltd \(domain acme-robotics\.com verified by Acme Rooms\) through Acme Rooms\./,
+    );
+    expect(consentLine({ status: "verified", method: "manual", domain: null, verifiedAt: "2026-10-15T12:00:00.000Z" })).toContain(
+      "with Acme Robotics Ltd (verified by hand by Acme Rooms) through Acme Rooms.",
+    );
+    expect(consentLine({ status: "unverified" })).toContain("with Acme Robotics Ltd (not verified) through Acme Rooms.");
   });
 
   it("says a pause that never ended was not resumed, and keeps turns without room events unchanged", () => {

@@ -1,8 +1,295 @@
 {
-  "description": "Consent descriptor hashes: sha256 hex of the UTF-8 canonical JSON of the descriptor.",
+  "description": "Consent descriptor hashes: sha256 hex of the UTF-8 canonical JSON of the descriptor. Every descriptor in cases parses strictly; every one in rejected must be refused by a strict parser (each differs from a valid one only in company).",
   "cases": [
     {
       "name": "the interview in the other vectors",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd",
+          "verification": {
+            "status": "verified",
+            "method": "dns",
+            "domain": "acme-robotics.example",
+            "verifiedAt": "2026-10-15T12:00:00.000Z"
+          }
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Sam Rivera"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": true
+        },
+        "retentionDays": 30,
+        "task": {
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
+        },
+        "agentPolicy": {
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      },
+      "canonical": "{\"agentPolicy\":{\"allowed\":null,\"summary\":\"Any coding agent you would use at work.\"},\"company\":{\"name\":\"Acme Robotics Ltd\",\"verification\":{\"domain\":\"acme-robotics.example\",\"method\":\"dns\",\"status\":\"verified\",\"verifiedAt\":\"2026-10-15T12:00:00.000Z\"}},\"interviewId\":\"iv_7Hq2KxP9\",\"issuedAt\":\"2026-11-02T08:59:30.000Z\",\"kind\":\"fledge.consent\",\"participants\":[{\"displayName\":\"Sam Rivera\",\"id\":\"p_cand\",\"role\":\"candidate\"},{\"displayName\":\"Dana Okafor\",\"id\":\"p_int1\",\"role\":\"interviewer\"},{\"displayName\":\"Lee Chen\",\"id\":\"p_obs1\",\"role\":\"observer\"}],\"retentionDays\":30,\"service\":{\"name\":\"Fledge Rooms (test)\",\"origin\":\"https://rooms.example.test\",\"witnessKeyIds\":[\"b7c4de6bb5f2e7e1\"]},\"shared\":{\"events\":true,\"workspaceFiles\":true},\"task\":{\"summary\":\"Refunds over £100 are off by a penny. Find out why and fix it, with a test.\",\"timeLimitMinutes\":45,\"title\":\"Fix the refund rounding bug\"},\"v\":1}",
+      "hash": "d9dabd0ed07f118a61b6eeb276304237b7e60680e60c685c3a9fa6c2c176a924"
+    },
+    {
+      "name": "no file sharing, an agent allow-list, non-ASCII names",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Bücher & Söhne GmbH",
+          "verification": {
+            "status": "verified",
+            "method": "dns",
+            "domain": "xn--bcher-kva.example",
+            "verifiedAt": "2026-09-01T07:30:00.000Z"
+          }
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Zoë Ångström"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "李雷"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": false
+        },
+        "retentionDays": 365,
+        "task": {
+          "title": "Add pagination",
+          "summary": null,
+          "timeLimitMinutes": null
+        },
+        "agentPolicy": {
+          "summary": "Claude Code or Codex only.",
+          "allowed": [
+            "claude",
+            "codex"
+          ]
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      },
+      "canonical": "{\"agentPolicy\":{\"allowed\":[\"claude\",\"codex\"],\"summary\":\"Claude Code or Codex only.\"},\"company\":{\"name\":\"Bücher & Söhne GmbH\",\"verification\":{\"domain\":\"xn--bcher-kva.example\",\"method\":\"dns\",\"status\":\"verified\",\"verifiedAt\":\"2026-09-01T07:30:00.000Z\"}},\"interviewId\":\"iv_7Hq2KxP9\",\"issuedAt\":\"2026-11-02T08:59:30.000Z\",\"kind\":\"fledge.consent\",\"participants\":[{\"displayName\":\"Zoë Ångström\",\"id\":\"p_cand\",\"role\":\"candidate\"},{\"displayName\":\"李雷\",\"id\":\"p_int1\",\"role\":\"interviewer\"}],\"retentionDays\":365,\"service\":{\"name\":\"Fledge Rooms (test)\",\"origin\":\"https://rooms.example.test\",\"witnessKeyIds\":[\"b7c4de6bb5f2e7e1\"]},\"shared\":{\"events\":true,\"workspaceFiles\":false},\"task\":{\"summary\":null,\"timeLimitMinutes\":null,\"title\":\"Add pagination\"},\"v\":1}",
+      "hash": "d39f6706bfa97ec531aeceb48c586f4c74fd14ac9a795aa49751adab00564a1d"
+    },
+    {
+      "name": "a company nobody has verified",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd",
+          "verification": {
+            "status": "unverified"
+          }
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Sam Rivera"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": true
+        },
+        "retentionDays": 30,
+        "task": {
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
+        },
+        "agentPolicy": {
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      },
+      "canonical": "{\"agentPolicy\":{\"allowed\":null,\"summary\":\"Any coding agent you would use at work.\"},\"company\":{\"name\":\"Acme Robotics Ltd\",\"verification\":{\"status\":\"unverified\"}},\"interviewId\":\"iv_7Hq2KxP9\",\"issuedAt\":\"2026-11-02T08:59:30.000Z\",\"kind\":\"fledge.consent\",\"participants\":[{\"displayName\":\"Sam Rivera\",\"id\":\"p_cand\",\"role\":\"candidate\"},{\"displayName\":\"Dana Okafor\",\"id\":\"p_int1\",\"role\":\"interviewer\"},{\"displayName\":\"Lee Chen\",\"id\":\"p_obs1\",\"role\":\"observer\"}],\"retentionDays\":30,\"service\":{\"name\":\"Fledge Rooms (test)\",\"origin\":\"https://rooms.example.test\",\"witnessKeyIds\":[\"b7c4de6bb5f2e7e1\"]},\"shared\":{\"events\":true,\"workspaceFiles\":true},\"task\":{\"summary\":\"Refunds over £100 are off by a penny. Find out why and fix it, with a test.\",\"timeLimitMinutes\":45,\"title\":\"Fix the refund rounding bug\"},\"v\":1}",
+      "hash": "3c268f712716333d8c47c3d26abee853b90ceae86825b895b5fc99d048c65120"
+    },
+    {
+      "name": "verified by hand by the service's operator, with a domain",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd",
+          "verification": {
+            "status": "verified",
+            "method": "manual",
+            "domain": "acme-robotics.example",
+            "verifiedAt": "2026-10-20T09:15:00.000Z"
+          }
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Sam Rivera"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": true
+        },
+        "retentionDays": 30,
+        "task": {
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
+        },
+        "agentPolicy": {
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      },
+      "canonical": "{\"agentPolicy\":{\"allowed\":null,\"summary\":\"Any coding agent you would use at work.\"},\"company\":{\"name\":\"Acme Robotics Ltd\",\"verification\":{\"domain\":\"acme-robotics.example\",\"method\":\"manual\",\"status\":\"verified\",\"verifiedAt\":\"2026-10-20T09:15:00.000Z\"}},\"interviewId\":\"iv_7Hq2KxP9\",\"issuedAt\":\"2026-11-02T08:59:30.000Z\",\"kind\":\"fledge.consent\",\"participants\":[{\"displayName\":\"Sam Rivera\",\"id\":\"p_cand\",\"role\":\"candidate\"},{\"displayName\":\"Dana Okafor\",\"id\":\"p_int1\",\"role\":\"interviewer\"},{\"displayName\":\"Lee Chen\",\"id\":\"p_obs1\",\"role\":\"observer\"}],\"retentionDays\":30,\"service\":{\"name\":\"Fledge Rooms (test)\",\"origin\":\"https://rooms.example.test\",\"witnessKeyIds\":[\"b7c4de6bb5f2e7e1\"]},\"shared\":{\"events\":true,\"workspaceFiles\":true},\"task\":{\"summary\":\"Refunds over £100 are off by a penny. Find out why and fix it, with a test.\",\"timeLimitMinutes\":45,\"title\":\"Fix the refund rounding bug\"},\"v\":1}",
+      "hash": "abe7f3d4712bb0042f894e004f72e2c7c848d74865b29d5767033048e6043267"
+    },
+    {
+      "name": "verified by hand by the service's operator, no domain",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd",
+          "verification": {
+            "status": "verified",
+            "method": "manual",
+            "domain": null,
+            "verifiedAt": "2026-10-20T09:15:00.000Z"
+          }
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Sam Rivera"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": true
+        },
+        "retentionDays": 30,
+        "task": {
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
+        },
+        "agentPolicy": {
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      },
+      "canonical": "{\"agentPolicy\":{\"allowed\":null,\"summary\":\"Any coding agent you would use at work.\"},\"company\":{\"name\":\"Acme Robotics Ltd\",\"verification\":{\"domain\":null,\"method\":\"manual\",\"status\":\"verified\",\"verifiedAt\":\"2026-10-20T09:15:00.000Z\"}},\"interviewId\":\"iv_7Hq2KxP9\",\"issuedAt\":\"2026-11-02T08:59:30.000Z\",\"kind\":\"fledge.consent\",\"participants\":[{\"displayName\":\"Sam Rivera\",\"id\":\"p_cand\",\"role\":\"candidate\"},{\"displayName\":\"Dana Okafor\",\"id\":\"p_int1\",\"role\":\"interviewer\"},{\"displayName\":\"Lee Chen\",\"id\":\"p_obs1\",\"role\":\"observer\"}],\"retentionDays\":30,\"service\":{\"name\":\"Fledge Rooms (test)\",\"origin\":\"https://rooms.example.test\",\"witnessKeyIds\":[\"b7c4de6bb5f2e7e1\"]},\"shared\":{\"events\":true,\"workspaceFiles\":true},\"task\":{\"summary\":\"Refunds over £100 are off by a penny. Find out why and fix it, with a test.\",\"timeLimitMinutes\":45,\"title\":\"Fix the refund rounding bug\"},\"v\":1}",
+      "hash": "82c2b1dcde01cc2fba1369c5e20c3e49bfb0fc0580ee120ffd9489a691f1689a"
+    }
+  ],
+  "rejected": [
+    {
+      "name": "no verification at all",
       "descriptor": {
         "v": 1,
         "kind": "fledge.consent",
@@ -49,12 +336,10 @@
           "allowed": null
         },
         "issuedAt": "2026-11-02T08:59:30.000Z"
-      },
-      "canonical": "{\"agentPolicy\":{\"allowed\":null,\"summary\":\"Any coding agent you would use at work.\"},\"company\":{\"name\":\"Acme Robotics Ltd\"},\"interviewId\":\"iv_7Hq2KxP9\",\"issuedAt\":\"2026-11-02T08:59:30.000Z\",\"kind\":\"fledge.consent\",\"participants\":[{\"displayName\":\"Sam Rivera\",\"id\":\"p_cand\",\"role\":\"candidate\"},{\"displayName\":\"Dana Okafor\",\"id\":\"p_int1\",\"role\":\"interviewer\"},{\"displayName\":\"Lee Chen\",\"id\":\"p_obs1\",\"role\":\"observer\"}],\"retentionDays\":30,\"service\":{\"name\":\"Fledge Rooms (test)\",\"origin\":\"https://rooms.example.test\",\"witnessKeyIds\":[\"b7c4de6bb5f2e7e1\"]},\"shared\":{\"events\":true,\"workspaceFiles\":true},\"task\":{\"summary\":\"Refunds over £100 are off by a penny. Find out why and fix it, with a test.\",\"timeLimitMinutes\":45,\"title\":\"Fix the refund rounding bug\"},\"v\":1}",
-      "hash": "9f01b4c9bba2cdd8fd0ca83e95e70460e9e57893bd2b1af7593b06b965183468"
+      }
     },
     {
-      "name": "no file sharing, an agent allow-list, non-ASCII names",
+      "name": "verified without a method",
       "descriptor": {
         "v": 1,
         "kind": "fledge.consent",
@@ -67,41 +352,711 @@
           ]
         },
         "company": {
-          "name": "Acme Robotics Ltd"
+          "name": "Acme Robotics Ltd",
+          "verification": {
+            "status": "verified",
+            "domain": "acme-robotics.example",
+            "verifiedAt": "2026-10-15T12:00:00.000Z"
+          }
         },
         "participants": [
           {
             "id": "p_cand",
             "role": "candidate",
-            "displayName": "Zoë Ångström"
+            "displayName": "Sam Rivera"
           },
           {
             "id": "p_int1",
             "role": "interviewer",
-            "displayName": "李雷"
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
           }
         ],
         "shared": {
           "events": true,
-          "workspaceFiles": false
+          "workspaceFiles": true
         },
-        "retentionDays": 365,
+        "retentionDays": 30,
         "task": {
-          "title": "Add pagination",
-          "summary": null,
-          "timeLimitMinutes": null
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
         },
         "agentPolicy": {
-          "summary": "Claude Code or Codex only.",
-          "allowed": [
-            "claude",
-            "codex"
-          ]
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
         },
         "issuedAt": "2026-11-02T08:59:30.000Z"
-      },
-      "canonical": "{\"agentPolicy\":{\"allowed\":[\"claude\",\"codex\"],\"summary\":\"Claude Code or Codex only.\"},\"company\":{\"name\":\"Acme Robotics Ltd\"},\"interviewId\":\"iv_7Hq2KxP9\",\"issuedAt\":\"2026-11-02T08:59:30.000Z\",\"kind\":\"fledge.consent\",\"participants\":[{\"displayName\":\"Zoë Ångström\",\"id\":\"p_cand\",\"role\":\"candidate\"},{\"displayName\":\"李雷\",\"id\":\"p_int1\",\"role\":\"interviewer\"}],\"retentionDays\":365,\"service\":{\"name\":\"Fledge Rooms (test)\",\"origin\":\"https://rooms.example.test\",\"witnessKeyIds\":[\"b7c4de6bb5f2e7e1\"]},\"shared\":{\"events\":true,\"workspaceFiles\":false},\"task\":{\"summary\":null,\"timeLimitMinutes\":null,\"title\":\"Add pagination\"},\"v\":1}",
-      "hash": "d07d2320b84ecb60e58676cf2723c7a8663395e8dccea0d0a92d4b4282c1f57a"
+      }
+    },
+    {
+      "name": "dns with a null domain",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd",
+          "verification": {
+            "status": "verified",
+            "method": "dns",
+            "domain": null,
+            "verifiedAt": "2026-10-15T12:00:00.000Z"
+          }
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Sam Rivera"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": true
+        },
+        "retentionDays": 30,
+        "task": {
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
+        },
+        "agentPolicy": {
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      }
+    },
+    {
+      "name": "an upper-case domain",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd",
+          "verification": {
+            "status": "verified",
+            "method": "dns",
+            "domain": "Acme-Robotics.example",
+            "verifiedAt": "2026-10-15T12:00:00.000Z"
+          }
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Sam Rivera"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": true
+        },
+        "retentionDays": 30,
+        "task": {
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
+        },
+        "agentPolicy": {
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      }
+    },
+    {
+      "name": "a domain over 253 characters",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd",
+          "verification": {
+            "status": "verified",
+            "method": "dns",
+            "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.example",
+            "verifiedAt": "2026-10-15T12:00:00.000Z"
+          }
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Sam Rivera"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": true
+        },
+        "retentionDays": 30,
+        "task": {
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
+        },
+        "agentPolicy": {
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      }
+    },
+    {
+      "name": "a domain label over 63 characters",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd",
+          "verification": {
+            "status": "verified",
+            "method": "dns",
+            "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+            "verifiedAt": "2026-10-15T12:00:00.000Z"
+          }
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Sam Rivera"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": true
+        },
+        "retentionDays": 30,
+        "task": {
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
+        },
+        "agentPolicy": {
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      }
+    },
+    {
+      "name": "a domain that is not ASCII (it must be punycode)",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd",
+          "verification": {
+            "status": "verified",
+            "method": "dns",
+            "domain": "bücher.example",
+            "verifiedAt": "2026-10-15T12:00:00.000Z"
+          }
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Sam Rivera"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": true
+        },
+        "retentionDays": 30,
+        "task": {
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
+        },
+        "agentPolicy": {
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      }
+    },
+    {
+      "name": "a domain with one label",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd",
+          "verification": {
+            "status": "verified",
+            "method": "dns",
+            "domain": "localhost",
+            "verifiedAt": "2026-10-15T12:00:00.000Z"
+          }
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Sam Rivera"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": true
+        },
+        "retentionDays": 30,
+        "task": {
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
+        },
+        "agentPolicy": {
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      }
+    },
+    {
+      "name": "an IP address as the domain",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd",
+          "verification": {
+            "status": "verified",
+            "method": "dns",
+            "domain": "192.0.2.10",
+            "verifiedAt": "2026-10-15T12:00:00.000Z"
+          }
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Sam Rivera"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": true
+        },
+        "retentionDays": 30,
+        "task": {
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
+        },
+        "agentPolicy": {
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      }
+    },
+    {
+      "name": "an unknown status",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd",
+          "verification": {
+            "status": "pending"
+          }
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Sam Rivera"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": true
+        },
+        "retentionDays": 30,
+        "task": {
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
+        },
+        "agentPolicy": {
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      }
+    },
+    {
+      "name": "an unknown method",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd",
+          "verification": {
+            "status": "verified",
+            "method": "email",
+            "domain": "acme-robotics.example",
+            "verifiedAt": "2026-10-15T12:00:00.000Z"
+          }
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Sam Rivera"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": true
+        },
+        "retentionDays": 30,
+        "task": {
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
+        },
+        "agentPolicy": {
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      }
+    },
+    {
+      "name": "verifiedAt not in the protocol's time form",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd",
+          "verification": {
+            "status": "verified",
+            "method": "dns",
+            "domain": "acme-robotics.example",
+            "verifiedAt": "2026-10-15T12:00:00Z"
+          }
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Sam Rivera"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": true
+        },
+        "retentionDays": 30,
+        "task": {
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
+        },
+        "agentPolicy": {
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      }
+    },
+    {
+      "name": "an extra key in verification",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd",
+          "verification": {
+            "status": "unverified",
+            "reason": "new"
+          }
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Sam Rivera"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": true
+        },
+        "retentionDays": 30,
+        "task": {
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
+        },
+        "agentPolicy": {
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      }
+    },
+    {
+      "name": "an extra key in company",
+      "descriptor": {
+        "v": 1,
+        "kind": "fledge.consent",
+        "interviewId": "iv_7Hq2KxP9",
+        "service": {
+          "name": "Fledge Rooms (test)",
+          "origin": "https://rooms.example.test",
+          "witnessKeyIds": [
+            "b7c4de6bb5f2e7e1"
+          ]
+        },
+        "company": {
+          "name": "Acme Robotics Ltd",
+          "legalName": "Acme Robotics Limited",
+          "verification": {
+            "status": "unverified"
+          }
+        },
+        "participants": [
+          {
+            "id": "p_cand",
+            "role": "candidate",
+            "displayName": "Sam Rivera"
+          },
+          {
+            "id": "p_int1",
+            "role": "interviewer",
+            "displayName": "Dana Okafor"
+          },
+          {
+            "id": "p_obs1",
+            "role": "observer",
+            "displayName": "Lee Chen"
+          }
+        ],
+        "shared": {
+          "events": true,
+          "workspaceFiles": true
+        },
+        "retentionDays": 30,
+        "task": {
+          "title": "Fix the refund rounding bug",
+          "summary": "Refunds over £100 are off by a penny. Find out why and fix it, with a test.",
+          "timeLimitMinutes": 45
+        },
+        "agentPolicy": {
+          "summary": "Any coding agent you would use at work.",
+          "allowed": null
+        },
+        "issuedAt": "2026-11-02T08:59:30.000Z"
+      }
     }
   ]
 }

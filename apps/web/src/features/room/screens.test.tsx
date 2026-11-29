@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import { ApiError } from "../../api/errors.ts";
 import { END_TITLES, initialConsentScreen, nextConsentScreen } from "../../lib/room.ts";
-import { consentView, DANA, descriptor, HASH_2, LEE, liveView, LONG_NAME, LONG_QUESTION, roomView, SAM } from "../../test/roomFixtures.ts";
+import { consentView, DANA, descriptor, DNS_VERIFIED, HASH_2, LEE, liveView, LONG_NAME, LONG_QUESTION, MANUAL_VERIFIED, roomView, SAM, UNVERIFIED } from "../../test/roomFixtures.ts";
 import { ConsentSheet } from "./ConsentSheet.tsx";
 import { RoomScreen } from "./InterviewPage.tsx";
 import { joinErrorText, JoinInterview } from "./JoinInterview.tsx";
@@ -150,6 +150,50 @@ describe("consent", () => {
     }
   });
 
+  it("shows who is asking next to the company name: the domain, who says so, or that nobody checked", () => {
+    const at = (markup: string, needle: string) => text(markup).indexOf(needle);
+    const dns = sheet(consentView());
+    const words = text(dns);
+    expect(words).toContain("Domain checked acme-robotics.com");
+    expect(words).toContain("Fledge Rooms (test), a rooms service this copy of Fledge does not know, says it checked that this company controls acme-robotics.com, on 15 Oct 2026.");
+    expect(words).toContain("This is that service's claim; Fledge has not checked it.");
+    expect(words).toContain(`"Acme Robotics Ltd" is the company's own wording`);
+    // Where the eye lands: right after the heading, before any warning or the terms.
+    expect(at(dns, "Domain checked")).toBeGreaterThan(at(dns, "asks you to share this interview"));
+    expect(at(dns, "Domain checked")).toBeLessThan(at(dns, "Before you decide"));
+    expect(at(dns, "Domain checked")).toBeLessThan(at(dns, "Who is in the room"));
+
+    const pinned = consentView(descriptor(), { service: { origin: "https://rooms.example.com", name: "Fledge Rooms (test)", keysPinned: true, keysProblem: null } });
+    const pinnedBlock = text(/<section aria-label="Who is asking"[\s\S]*?<\/section>/.exec(sheet(pinned))![0]);
+    expect(pinnedBlock).toContain("Fledge Rooms (test) checked that this company controls acme-robotics.com, on 15 Oct 2026.");
+    expect(pinnedBlock).not.toContain("does not know");
+
+    const manual = text(sheet(consentView(descriptor({ company: { name: "Acme Robotics Ltd", verification: MANUAL_VERIFIED } }))));
+    expect(manual).toContain("Checked by hand by Fledge Rooms (test)");
+    expect(manual).toContain("says its staff checked this company by hand on 20 Oct 2026. Fledge cannot see how they checked.");
+
+    const unverifiedMarkup = sheet(consentView(descriptor({ company: { name: "Acme Robotics Ltd", verification: UNVERIFIED } })));
+    const unverified = text(unverifiedMarkup);
+    expect(unverified).toContain("Not verified");
+    expect(unverified).toContain("Nobody has checked who this company is.");
+    expect(unverified).toContain("That is common for a small company.");
+    // Not an alarm: no concern colour on the statement, and both answers still equal.
+    const block = /<section aria-label="Who is asking"[\s\S]*?<\/section>/.exec(unverifiedMarkup)![0];
+    expect(block).not.toContain("concern");
+    const answers = buttons(unverifiedMarkup);
+    expect(answers.map((button) => button.label)).toEqual(["Agree and start", "Decline"]);
+    expect(answers.some(disabled)).toBe(false);
+  });
+
+  it("shows a change of verification while the sheet is open like a roster change", () => {
+    const first = nextConsentScreen(initialConsentScreen, consentView().consent, Date.now());
+    const changed = consentView(descriptor({ company: { name: "Acme Robotics Ltd", verification: UNVERIFIED } }));
+    const view = { ...changed, consent: { ...changed.consent!, descriptorHash: HASH_2 } };
+    const words = text(sheet(view, { initialScreen: first }));
+    expect(words).toContain("The request changed while you were reading it");
+    expect(words).toContain("The company's verification changed: it was domain acme-robotics.com checked; now it is not verified.");
+  });
+
   it("says plainly when interviewers may not open files, and lists allowed agents", () => {
     const words = text(sheet(consentView(descriptor({ shared: { events: true, workspaceFiles: false }, agentPolicy: { summary: "Claude Code only.", allowed: ["claude"] }, retentionDays: 1 }))));
     expect(words).toContain("Interviewers cannot open your files.");
@@ -208,7 +252,7 @@ describe("consent", () => {
   });
 
   it("keeps long names and long task text on the page", () => {
-    const long = descriptor({ participants: [SAM, { ...DANA, displayName: LONG_NAME }], company: { name: LONG_NAME }, task: { title: LONG_NAME, summary: LONG_QUESTION, timeLimitMinutes: null } });
+    const long = descriptor({ participants: [SAM, { ...DANA, displayName: LONG_NAME }], company: { name: LONG_NAME, verification: { ...DNS_VERIFIED, domain: "a-very-long-company-domain-name-label.with-another-long-label-for-wrapping.example" } }, task: { title: LONG_NAME, summary: LONG_QUESTION, timeLimitMinutes: null } });
     const markup = sheet(consentView(long));
     expect(text(markup)).toContain(LONG_NAME);
     expect(text(markup)).toContain("no time limit");
@@ -297,6 +341,14 @@ describe("the room in the workspace", () => {
     expect(words).toContain("and 5 more");
     expect(words).not.toContain("mores");
     expect(text(html(<RoomNoticeStrip notices={[]} onShow={noop} onDismiss={noop} />))).toBe("");
+  });
+
+  it("repeats who is asking in the Interview tab", () => {
+    const words = text(html(<RoomPanel view={liveView()} onPause={noop} onResume={noop} busy={false} error={null} />, liveView()));
+    expect(words).toContain("Interview with Acme Robotics Ltd");
+    expect(words).toContain(
+      "Domain checked. Fledge Rooms (test), a rooms service this copy of Fledge does not know, says it checked that this company controls acme-robotics.com, on 15 Oct 2026.",
+    );
   });
 
   it("keeps questions, snippets with a copy button and a caution, and every file viewed", () => {

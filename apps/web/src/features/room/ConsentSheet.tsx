@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { ConsentDescriptor, RoomView } from "@fledge/core";
 
 import { ApiError, errorMessage } from "../../api/errors.ts";
+import { companyStatement, consentVerification } from "../../lib/company.ts";
 import { cx } from "../../lib/cx.ts";
 import { formatTimeOfDay } from "../../lib/feed.ts";
 import { plural } from "../../lib/format.ts";
@@ -48,6 +49,39 @@ function Notice({ title, children, role }: { title: string; children?: ReactNode
       </p>
       {children && <div className="mt-1 font-serif text-[15px] leading-6 text-ink [overflow-wrap:anywhere]">{children}</div>}
     </div>
+  );
+}
+
+/**
+ * Who is asking, beside the company's name: what the rooms service says it checked. Always that
+ * service's statement; for a service this copy of Fledge does not know, it reads as its claim. No
+ * concern colour, even unverified: most small companies are, and the answers stay equal.
+ */
+function WhoIsAsking({ descriptor, view }: { descriptor: ConsentDescriptor; view: RoomView }) {
+  const shown = consentVerification(companyStatement(descriptor.company), {
+    company: descriptor.company.name,
+    service: descriptor.service.name,
+    known: view.service?.keysPinned === true,
+  });
+  const verified = shown.highlight !== null;
+  return (
+    <section aria-label="Who is asking" className={cx("mt-5 max-w-[620px] border-l-2 pl-4", verified ? "border-ink" : "border-rule")}>
+      <p className="m-0 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="font-sans text-[13px] leading-5 font-semibold text-ink">{shown.label}</span>
+        {shown.highlight !== null &&
+          (shown.label === "Domain checked" ? (
+            <span className="font-mono text-[17px] leading-6 font-semibold text-ink [overflow-wrap:anywhere]">{shown.highlight}</span>
+          ) : (
+            // Who says so, in words: a service's name is not a code.
+            <span className="font-serif text-[17px] leading-6 font-semibold text-ink [overflow-wrap:anywhere]">by {shown.highlight}</span>
+          ))}
+      </p>
+      {shown.lines.map((line) => (
+        <p key={line} className={cx("mt-1 mb-0 font-serif text-[15px] leading-6 [overflow-wrap:anywhere]", verified ? "text-ink" : "text-ink-2")}>
+          {line}
+        </p>
+      ))}
+    </section>
   );
 }
 
@@ -215,6 +249,7 @@ export function ConsentSheet({
         <h1 className="mt-4 mb-0 max-w-[620px] font-serif text-[28px] leading-9 font-medium tracking-[-0.01em] [overflow-wrap:anywhere]">
           {descriptor === null && refused === null ? `${company} let you in` : `${company} asks you to share this interview`}
         </h1>
+        {descriptor !== null && <WhoIsAsking descriptor={descriptor} view={view} />}
         <p className="mt-3 mb-0 max-w-[620px] font-serif text-[16px] leading-[26px] text-ink-2">
           Nothing has been shared yet. Read what they ask for, then agree or decline. If you agree, Fledge starts a new session in a new folder and
           shares only that session.
